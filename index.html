@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BDC 툴 허브</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+    background: #0f0f0f; color: #e8e8e8;
+    min-height: 100vh; padding: 48px 24px;
+  }
+  .header { max-width: 1080px; margin: 0 auto 28px; }
+  .header h1 { font-size: 22px; font-weight: 600; color: #fff; margin-bottom: 6px; }
+  .header p { font-size: 13px; color: #888; }
+  .grid {
+    max-width: 1080px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; padding: 34px 16px 30px;
+    background: #161616; border: 0.5px solid #2a2a2a; border-radius: 12px;
+    text-decoration: none; color: #e8e8e8; font-size: 14px; font-weight: 500;
+    transition: border-color 0.15s, background 0.15s, transform 0.15s;
+  }
+  .card:hover { background: #1c1c1c; border-color: #4a4a4a; transform: translateY(-2px); }
+  .card svg { width: 44px; height: 44px; stroke: #9aa4b2; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .card:hover svg { stroke: #cdd5e0; }
+  .card .sub { font-size: 11px; color: #666; font-weight: 400; margin-top: -8px; }
+  /* 스크롤바 — 다크 테마 얇은 둥근 막대 */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 6px; border: 2px solid #161616; }
+  ::-webkit-scrollbar-thumb:hover { background: #555; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>BDC 툴 허브</h1>
+  <p>검은사막 콘솔 패치노트 · 운영 업무용 툴 모음</p>
+</div>
+
+<div class="grid">
+
+  <a class="card" href="https://rladntls94-tech.github.io/console-key-converter/">
+    <svg viewBox="0 0 24 24">
+      <path d="M6 9h2.5M7.25 7.75v2.5M15.5 8.5h.01M17.5 10h.01" stroke-width="1.8"/>
+      <path d="M7.2 5.5h9.6c2.3 0 4.2 1.8 4.4 4.1l.55 5.6a2.6 2.6 0 0 1-4.5 2l-1.6-1.7a2 2 0 0 0-1.45-.6h-4.4a2 2 0 0 0-1.45.6l-1.6 1.7a2.6 2.6 0 0 1-4.5-2l.55-5.6A4.4 4.4 0 0 1 7.2 5.5Z"/>
+    </svg>
+    콘솔 키 변환기
+    <span class="sub">PC 조작키 → PS/XB 버튼</span>
+  </a>
+
+  <a class="card" href="https://rladntls94-tech.github.io/multilang-generator/">
+    <svg viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>
+    </svg>
+    다국어 생성기
+    <span class="sub">한국어 소스 → 언어별 소스</span>
+  </a>
+
+  <a class="card" href="https://rladntls94-tech.github.io/korean-checker/">
+    <svg viewBox="0 0 24 24">
+      <path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z"/>
+      <path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/>
+      <path d="m9 13.5 2 2 4-4.5"/>
+    </svg>
+    검수 · 일정 운영툴
+    <span class="sub">한국어 검사 + 콘솔 일정</span>
+  </a>
+
+  <a class="card" href="https://rladntls94-tech.github.io/userreport-tool/">
+    <svg viewBox="0 0 24 24">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/>
+      <path d="M14 3v5h5M9 13h6M9 17h6M9 9h1"/>
+    </svg>
+    UserReport 뷰어
+    <span class="sub">ZIP 속 리포트 열람</span>
+  </a>
+
+</div>
+
+</body>
+</html>
