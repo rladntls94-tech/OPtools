@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>펄 상점 공지 검수기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 좌측 입력 레일(엑셀·공지 코드) + 우측 검수 결과. 좁은 화면에서는 위아래로 쌓임 */
+:root {
+  --bg: #f3f4f6;
+  --panel: #ffffff;
+  --ink: #1a1d24;
+  --muted: #5d6472;
+  --line: #dcdfe5;
+  --accent: #2f4a8a;
+  --accent-soft: #e6ebf6;
+  --err: #c0392b; --err-soft: #fbe9e7;
+  --warn: #a86a00; --warn-soft: #fdf2dc;
+  --info: #4a5a78; --info-soft: #eceff5;
+  --ok: #2e7d4f; --ok-soft: #e5f3ea;
+  --code-bg: #f7f8fa;
+  --f-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #14161b; --panel: #1c1f26; --ink: #e7e9ee; --muted: #9aa1ae; --line: #2e333d;
+  --accent: #8fa8e6; --accent-soft: #232c42;
+  --err: #ff8a7a; --err-soft: #3a1f1c; --warn: #f0b955; --warn-soft: #382c14;
+  --info: #a9b6d1; --info-soft: #232836; --ok: #6fcf97; --ok-soft: #17301f; --code-bg: #171a20; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #14161b; --panel: #1c1f26; --ink: #e7e9ee; --muted: #9aa1ae; --line: #2e333d;
+  --accent: #8fa8e6; --accent-soft: #232c42;
+  --err: #ff8a7a; --err-soft: #3a1f1c; --warn: #f0b955; --warn-soft: #382c14;
+  --info: #a9b6d1; --info-soft: #232836; --ok: #6fcf97; --ok-soft: #17301f; --code-bg: #171a20; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.55; padding-inline: 16px; padding-block: 20px 48px }
+.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 20px }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px }
+h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: -0.01em; text-wrap: balance }
+.sub { color: var(--muted); margin: 2px 0 0; font-size: 13px }
+.layout { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 20px; align-items: start }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) } }
+.rail { display: grid; gap: 14px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px) }
+@media (max-width: 900px) { .rail { position: static } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0 }
+.step { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; margin: 0 0 10px }
+.step b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--panel); font-size: 11px }
+.drop { border: 1.5px dashed var(--line); border-radius: 6px; padding: 16px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; display: block }
+.drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft) }
+.drop strong { color: var(--ink); display: block; font-weight: 600; word-break: break-all }
+.drop input { display: none }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0 }
+.sheets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 168px; overflow: auto }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 3px 10px; font: 500 12px/1.5 var(--f-mono); cursor: pointer }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel) }
+.chip .sc { opacity: .7; margin-left: 4px }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+select, textarea, button { font: inherit; color: inherit }
+select { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--panel) }
+textarea { width: 100%; min-height: 180px; resize: vertical; border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: var(--code-bg); font: 12px/1.5 var(--f-mono) }
+textarea:focus, select:focus, .chip:focus-visible, button:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 1px }
+button.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 500 }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--panel) }
+button.btn:disabled { opacity: .5; cursor: default }
+.status { font-size: 12px; color: var(--muted); min-height: 18px }
+
+/* results */
+.summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch }
+.tile { flex: 1 1 120px; border-radius: 8px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line) }
+.tile .n { font: 600 24px/1.1 var(--f-mono); font-variant-numeric: tabular-nums }
+.tile .l { font-size: 12px; color: var(--muted) }
+.tile.err .n { color: var(--err) } .tile.warn .n { color: var(--warn) } .tile.ok .n { color: var(--ok) } .tile.info .n { color: var(--info) }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden }
+.seg button { border: 0; background: var(--panel); padding: 5px 12px; cursor: pointer; font-size: 13px }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600 }
+.meta { font-size: 12px; color: var(--muted) }
+.list { display: grid; gap: 10px }
+.prod { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 6px; min-width: 0 }
+.prod.err { border-left-color: var(--err) } .prod.warn { border-left-color: var(--warn) } .prod.info { border-left-color: var(--info) }
+.prod > summary { list-style: none; cursor: pointer; padding: 10px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.prod > summary::-webkit-details-marker { display: none }
+.prod .nm { font-weight: 600; flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere }
+.prod .where { font: 12px var(--f-mono); color: var(--muted) }
+.pill { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap }
+.pill.err { background: var(--err-soft); color: var(--err) } .pill.warn { background: var(--warn-soft); color: var(--warn) }
+.pill.ok { background: var(--ok-soft); color: var(--ok) } .pill.info { background: var(--info-soft); color: var(--info) }
+.tbl { overflow-x: auto; border-top: 1px solid var(--line) }
+table { width: 100%; border-collapse: collapse; font-size: 13px }
+th, td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: 1px solid var(--line) }
+th { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .04em; background: var(--code-bg) }
+td.f { white-space: nowrap; font-weight: 500 }
+td.v { font-family: var(--f-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 140px }
+td.m { color: var(--muted); font-size: 12px; min-width: 120px }
+tr.s-ok td.f::before, tr.s-err td.f::before, tr.s-warn td.f::before, tr.s-info td.f::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; vertical-align: 1px }
+tr.s-ok td.f::before { background: var(--ok) } tr.s-err td.f::before { background: var(--err) } tr.s-warn td.f::before { background: var(--warn) } tr.s-info td.f::before { background: var(--info) }
+tr.s-err td.v.g { color: var(--err) }
+.okline { padding: 8px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line) }
+.sec-h { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; margin: 8px 0 -2px }
+.empty { text-align: center; color: var(--muted); padding: 40px 16px }
+.banner { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 8px 12px; font-size: 13px }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted) }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>펄 상점 공지 검수기</h1>
+      <p class="sub">원본 엑셀과 작성된 공지 코드를 대조해 가격·구성품·판매기간·구매 제한·필수 문구를 확인합니다. 파일은 이 브라우저 안에서만 읽습니다.</p>
+    </div>
+    <div class="legend"><span class="pill err">오류</span> 엑셀과 다름 <span class="pill warn">확인</span> 표기 차이·의심 <span class="pill info">참고</span> 자동 비교 불가</div>
+  </header>
+
+  <div class="layout">
+    <aside class="rail">
+      <section class="card">
+        <p class="step"><b>1</b>원본 엑셀</p>
+        <label class="drop" id="drop">
+          <input type="file" id="xfile" accept=".xlsx,.xlsm,.xls">
+          <strong id="xname">엑셀 파일을 끌어다 놓거나 클릭해서 선택</strong>
+          <span id="xinfo">판매&amp;할인 툴에서 생성된 원본 (.xlsx)</span>
+        </label>
+        <div class="row" style="margin-top:10px">
+          <label for="lang" class="meta">언어</label>
+          <select id="lang"><option value="">자동</option><option>KR</option><option>EN</option><option>DE</option><option>FR</option><option>JP</option></select>
+          <span class="meta" id="sheetHint"></span>
+        </div>
+        <div class="sheets" id="sheets" aria-label="비교할 시트"></div>
+        <p class="hint">공지와 상품명이 가장 많이 겹치는 시트가 자동으로 선택됩니다. 한 공지에 여러 시트(예: _Agent, _NewOutfit)가 들어가면 함께 선택하세요.</p>
+      </section>
+
+      <section class="card">
+        <p class="step"><b>2</b>공지 코드</p>
+        <textarea id="notice" spellcheck="false" placeholder="에디터의 소스 코드(HTML)를 그대로 붙여넣으세요"></textarea>
+        <div class="row" style="justify-content:space-between;margin-top:8px">
+          <label class="btn" style="border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:13px">.html 파일 열기<input type="file" id="nfile" accept=".html,.htm,.txt" hidden></label>
+          <button class="btn" id="clearN" type="button">비우기</button>
+        </div>
+      </section>
+      <div class="status" id="status" role="status"></div>
+    </aside>
+
+    <main class="card" id="results" style="display:grid;gap:14px"></main>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>/* 펄 상점 공지 크로스체크 — core (parse excel rows + notice HTML, compare) */
+(function (G) {
+  'use strict';
+
+  // ---------- text utils ----------
+  const SP = /[\s 　  ​]+/g;
+  function norm(s) {
+    if (s == null) return '';
+    return String(s).normalize('NFKC').replace(/[’‘`]/g, "'").replace(/[“”]/g, '"')
+      .replace(/[～〜]/g, '~').replace(SP, ' ').trim();
+  }
+  function key(s) { return norm(s).toLowerCase().replace(/[\s.,·:;!！?？'"()\[\]【】「」-]/g, ''); }
+  function lev(a, b) {
+    if (a === b) return 0; const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+    let p = Array.from({ length: n + 1 }, (_, i) => i), c = new Array(n + 1);
+    for (let i = 1; i <= m; i++) { c[0] = i; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); [p, c] = [c, p]; }
+    return p[n];
+  }
+  function sim(a, b) { a = key(a); b = key(b); if (!a && !b) return 1; return 1 - lev(a, b) / Math.max(a.length, b.length); }
+  function lines(v) { return v == null ? [] : String(v).split(/\r?\n/).map(norm).filter(x => x); }
+  function blank(v) { return v == null || norm(v) === '' || norm(v) === '-'; }
+
+  // ---------- language ----------
+  const LANGS = ['KR', 'EN', 'DE', 'FR', 'JP'];
+  const L = {
+    base: /^(구성품|contents?|構成品|パッケージの構成品|inhalte?|contenus?)$/i,
+    bonus: /^(보너스|bonus|ボーナス)$/i,
+    pearl: /펄|pearls?|perlen?|perles?|パール/i,
+    silver: /은화|silver|silber|argent|シルバー/i,
+    periodLabel: /판매\s*기간|할인\s*기간|sales? period|販売期間|verkaufszeitraum|période de vente/i,
+    limitLabel: /구매\s*제한|purchase (restriction|limit)|購入制限|kaufeinschränkung|kauflimit|restriction d.achat|limite d.achat/i,
+    afterMaint: /정기\s*점검\s*후|after (the )?maintenance|メンテナンス後|nach der wartung|après la maintenance/i,
+    permanent: /상시|permanent|常時|permanente|dauerhaft|toujours disponible/i,
+    beforeMaint: /점검\s*전|before (the )?maintenance|メンテナンス前|bis zur wartung|avant la maintenance|jusqu'au/i,
+    scope: [['가문', /가문|family|familie|famille|家門/i], ['계정', /계정|account|konto|compte|アカウント/i], ['캐릭', /캐릭|character|charakter|personnage|キャラクター/i]],
+    reset: [['주간', /매주|weekly|every (week|monday)|毎週|wöchentlich|jede[nr]? (woche|montag)|chaque semaine|tous les lundis|hebdo/i],
+      ['일간', /매일|daily|every day|毎日|täglich|jeden tag|chaque jour|tous les jours/i],
+      ['월간', /매월|monthly|every month|毎月|monatlich|jeden monat|chaque mois|tous les mois/i],
+      ['없음', /초기화\s*없음|no (scheduled )?reset|there is no|初期化無し|初期化なし|nicht geplant|kein zurücksetzen|pas de réinitialisation|aucune réinitialisation/i]],
+    belgium: /벨기에|belgi|ベルギー/i,
+    shai: /샤이|shai|シャイ/i,
+    coupon: /쿠폰|coupon|クーポン|gutschein|bon de réduction/i,
+  };
+  const RESET_KR = { '주간': '매주 월요일 자정에 초기화', '없음': '기간 초기화 없음', '일간': '매일 자정에 초기화', '월간': '매월 1일 자정에 초기화' };
+  const SCOPE_KR = { '가문': '가문', '계정': '계정', '캐릭': '캐릭터' };
+
+  // ---------- dates ----------
+  const WD = { KR: '일월화수목금토', JP: '日月火水木金土', EN: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] };
+  const MON = {
+    EN: ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'],
+    DE: ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'],
+    FR: ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'],
+  };
+  function monIdx(lang, w) {
+    w = w.toLowerCase().replace(/\.$/, '');
+    for (const arr of [MON[lang] || [], MON.EN, MON.DE, MON.FR]) { const i = arr.findIndex(m => m === w || (w.length >= 3 && m.startsWith(w))); if (i >= 0) return i + 1; }
+    return 0;
+  }
+  // returns [{y,m,d,wd,time,idx,raw}]
+  function findDates(text, lang, defYear) {
+    text = norm(text); const out = [];
+    const T = '(?:\\s*(\\d{1,2})\\s*[:h]\\s*(\\d{2})(?:\\s*uhr)?)?';
+    const res = [
+      // KR / JP: 2026년 10월 1일(목) 06:00   2026年10月1日(木) 06:00   (year optional)
+      [new RegExp('(?:(\\d{4})\\s*[년年]\\s*)?(\\d{1,2})\\s*[월月]\\s*(\\d{1,2})\\s*[일日](?:\\s*\\(\\s*([^)\\s]{1,4})\\s*\\))?' + T, 'g'), m => ({ y: m[1], m: m[2], d: m[3], wd: m[4], hh: m[5], mm: m[6] })],
+      // DE / FR: 1. Oktober 2026 06:00 Uhr   1er octobre 2026 06h00
+      [new RegExp('(?<!\\d)(\\d{1,2})(?:\\.|er)?\\s+([A-Za-zÀ-ÿ]{3,9})\\.?\\s*(\\d{4})?' + T, 'g'), m => ({ d: m[1], mon: m[2], y: m[3], hh: m[4], mm: m[5] })],
+      // EN: October 1, 2026 (Thu.) 06:00
+      [new RegExp('\\b([A-Za-z]{3,9})\\.?\\s+(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?,?\\s*(\\d{4})?(?:\\s*\\(\\s*([A-Za-z]{2,4})\\.?\\s*\\))?' + T, 'g'), m => ({ mon: m[1], d: m[2], y: m[3], wd: m[4], hh: m[5], mm: m[6] })],
+      // numeric 2026-10-01 06:00 / 2026.10.01
+      [new RegExp('(\\d{4})[-./](\\d{1,2})[-./](\\d{1,2})' + T, 'g'), m => ({ y: m[1], m: m[2], d: m[3], hh: m[4], mm: m[5] })],
+    ];
+    const taken = [];
+    for (const [re, f] of res) {
+      let m; re.lastIndex = 0;
+      while ((m = re.exec(text))) {
+        const s = m.index, e = s + m[0].length;
+        if (taken.some(([a, b]) => s < b && e > a)) continue;
+        const r = f(m); let mo = r.m ? +r.m : (r.mon ? monIdx(lang, r.mon) : 0);
+        if (!mo || mo > 12 || +r.d < 1 || +r.d > 31) continue;
+        taken.push([s, e]);
+        const y = r.y ? +r.y : defYear;
+        out.push({ y, m: mo, d: +r.d, wd: r.wd || null, time: r.hh != null ? String(r.hh).padStart(2, '0') + ':' + r.mm : null, idx: s, raw: m[0].trim(), yearGiven: !!r.y });
+      }
+    }
+    return out.sort((a, b) => a.idx - b.idx);
+  }
+  function wdCheck(dt, lang) {
+    if (!dt.wd || !dt.y) return null;
+    const real = new Date(Date.UTC(dt.y, dt.m - 1, dt.d)).getUTCDay();
+    const w = dt.wd.replace(/\./g, '').toLowerCase();
+    let got = -1;
+    if (WD.KR.includes(w[0]) && w.length <= 2) got = WD.KR.indexOf(w[0]);
+    else if (WD.JP.includes(w[0])) got = WD.JP.indexOf(w[0]);
+    else { got = WD.EN.findIndex(x => w.startsWith(x)); }
+    if (got < 0) return null;
+    return got === real ? null : { expected: (lang === 'JP' ? WD.JP[real] : lang === 'EN' ? WD.EN[real] : WD.KR[real]), got: dt.wd };
+  }
+  function serialToParts(v) {
+    if (typeof v === 'number' && v > 20000 && v < 80000) {
+      const ms = Math.round((v - 25569) * 86400 * 1000 / 60000) * 60000; const d = new Date(ms);
+      return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), time: String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') };
+    }
+    if (v instanceof Date) return { y: v.getFullYear(), m: v.getMonth() + 1, d: v.getDate(), time: String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0') };
+    return null;
+  }
+  function fmtD(p) { if (!p) return '-'; if (p === '상시') return '상시'; return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}` + (p.time ? ' ' + p.time : ''); }
+  function sameDay(a, b) { return a && b && a.y === b.y && a.m === b.m && a.d === b.d; }
+
+  // ---------- items ----------
+  function parseItem(s) {
+    let t = norm(s).replace(/^[-•·■▶▷※]\s*/, '');
+    let m;
+    if ((m = t.match(/^(\d+)\s*[x×]\s+(.+)$/i))) return { name: m[2].trim(), qty: +m[1], raw: t };
+    if ((m = t.match(/^(.+?)\s*[x×]\s*(\d+)$/i))) return { name: m[1].trim(), qty: +m[2], raw: t };
+    if ((m = t.match(/^(.+?)\s*(\d+)\s*(개|個|stk\.?|pcs?\.?)$/i))) return { name: m[1].trim(), qty: +m[2], raw: t };
+    return { name: t, qty: null, raw: t };
+  }
+  const SELECT_HDR = /선택|select|choose|wählt|au choix|選択|重複/i;
+  function parseSelect(v) {
+    const ls = String(v == null ? '' : v).split(/\r?\n/).map(norm);
+    const nonEmpty = ls.filter(x => x);
+    if (!nonEmpty.length) return null;
+    let header = null, rest = nonEmpty;
+    if (SELECT_HDR.test(nonEmpty[0]) && !/^[-•]/.test(nonEmpty[0])) { header = nonEmpty[0]; rest = nonEmpty.slice(1); }
+    const dashed = rest.some(x => /^[-•]/.test(x));
+    const groups = [], items = [];
+    for (const x of rest) {
+      if (dashed && !/^[-•]/.test(x)) { groups.push(x.replace(/^■\s*/, '').replace(/\s*:$/, '')); continue; }
+      items.push(parseItem(x));
+    }
+    return { header, groups, items };
+  }
+
+  // ---------- excel sheet ----------
+  function colLetter(i) { let s = ''; i++; while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function parseSheet(name, rows) {
+    // header row: contains '명칭'
+    let hr = -1;
+    for (let i = 0; i < Math.min(rows.length, 10); i++) if ((rows[i] || []).some(v => norm(v) === '명칭')) { hr = i; break; }
+    if (hr < 0) return { name, ok: false, reason: '헤더(명칭) 행을 찾을 수 없음' };
+    const H = rows[hr].map(norm);
+    const idx = k => H.findIndex(v => v === k);
+    const c = { week: idx('주차'), name: idx('명칭'), base: idx('기본상품'), bonus: idx('증정상품'), sel: idx('선택상품'), limit: idx('구매제한'), normal: idx('정상가'), sale: idx('할인가'), rate: idx('할인율'), end: idx('판매'), dend: idx('할인'), cat: idx('카테고리'), note: idx('비고') };
+    if (c.week < 0 || c.name < 0) return { name, ok: false, reason: '주차/명칭 열을 찾을 수 없음' };
+    let lang = null;
+    for (let i = 0; i < hr; i++) for (const v of rows[i] || []) { const n = norm(v).toUpperCase(); if (LANGS.includes(n)) lang = n; }
+    if (!lang) { const m = name.match(/(?:^|_)(KR|EN|DE|FR|JP)(?:_|$)/i); lang = m ? m[1].toUpperCase() : 'KR'; }
+    const tr = (r, i) => { const t = r[i + 1]; return lang !== 'KR' && !blank(t) ? t : r[i]; };
+    const products = [], sections = [];
+    let curSection = null;
+    for (let i = hr + 1; i < rows.length; i++) {
+      const r = rows[i] || []; const wk = r[c.week]; const nm = r[c.name];
+      const start = serialToParts(wk);
+      if (!start) {
+        // section row: text in week col, name col empty
+        const rest = r.filter((v, j) => j !== c.week && j !== c.name && j !== c.week + 1 && !blank(v));
+        if (!blank(wk) && typeof wk === 'string' && !rest.length) {
+          const t = lang !== 'KR' && !blank(nm) ? nm : (lang !== 'KR' && !blank(r[c.week + 1]) ? r[c.week + 1] : wk);
+          curSection = { title: norm(t), titleKR: norm(wk), row: i + 1 }; sections.push(curSection);
+        }
+        continue;
+      }
+      if (blank(nm)) continue;
+      const endRaw = r[c.end], dendRaw = r[c.dend];
+      const end = serialToParts(endRaw) || (norm(endRaw) === '상시' ? '상시' : null);
+      const dend = serialToParts(dendRaw) || (norm(dendRaw) === '상시' ? '상시' : null);
+      const num = v => { if (typeof v === 'number') return v; const s = norm(v).replace(/[,\s]/g, ''); return /^\d+(\.\d+)?$/.test(s) ? +s : null; };
+      let rate = num(r[c.rate]); if (rate != null && rate > 1) rate = rate / 100;
+      const limRaw = norm(r[c.limit]);
+      let limit = null;
+      if (limRaw && limRaw !== '-') {
+        if (limRaw === '없음') limit = { none: true, raw: limRaw };
+        else { const m = limRaw.match(/^(가문|계정|캐릭(?:터)?)\s*\/?\s*(\d+)\s*\/?\s*(없음|주간|일간|월간)?$/); limit = m ? { scope: m[1].startsWith('캐릭') ? '캐릭' : m[1], n: +m[2], reset: m[3] || '없음', raw: limRaw } : { raw: limRaw, unparsed: true }; }
+      }
+      const cat = lines(r[c.cat]);
+      products.push({
+        row: i + 1, sheet: name, lang,
+        name: norm(tr(r, c.name)), nameKR: norm(r[c.name]),
+        base: lines(tr(r, c.base)).map(parseItem), bonus: lines(tr(r, c.bonus)).map(parseItem),
+        select: parseSelect(tr(r, c.sel)),
+        limit, normal: num(r[c.normal]), sale: num(r[c.sale]), rate,
+        start, end, dend, cat, silver: cat.some(x => /은화/.test(x)) || /은화\]/.test(norm(r[c.name])),
+        notes: lines(r[c.note]), section: curSection ? curSection.title : null,
+        cell: col => colLetter(c[col]) + (i + 1),
+      });
+    }
+    // sheet date from name
+    const m = name.match(/(\d{2})(\d{2})(\d{2})/);
+    const date = m ? { y: 2000 + +m[1], m: +m[2], d: +m[3] } : (products[0] && products[0].start);
+    return { name, ok: true, lang, products, sections, date };
+  }
+
+  // ---------- notice ----------
+  function getRoot(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return doc.querySelector('.contents_area') || doc.body;
+  }
+  function txt(el) { return el ? norm(el.textContent) : ''; }
+  function parseNotice(html) {
+    const root = getRoot(html);
+    const out = { products: [], headers: [], toc: [], intro: '', allText: norm(root.textContent) };
+    const toc = root.querySelector('.table_contents');
+    if (toc) out.toc = [...toc.querySelectorAll('li, p, a')].map(txt).filter(x => /^\d+\s*[.)]/.test(x)).map(x => x.replace(/^\d+\s*[.)]\s*/, '')).filter((x, i, a) => a.indexOf(x) === i);
+    if (toc && !out.toc.length) out.toc = (toc.innerText || toc.textContent).split(/\n/).map(norm).filter(x => /^\d+\s*[.)]/.test(x)).map(x => x.replace(/^\d+\s*[.)]\s*/, ''));
+    const nodes = root.querySelectorAll('.tpl_title_bullet, .tpl_shop_title, .tpl_shop_product_set, ul, ol, a');
+    let pendingPeriod = null, pendingTitle = null, pendingDescs = null, curHeader = null, last = null;
+    const inSet = el => el.closest('.tpl_shop_product_set');
+    for (const el of nodes) {
+      if (el.closest('.table_contents')) continue;
+      if (el.matches('.tpl_title_bullet')) { curHeader = txt(el.querySelector('.title') || el); out.headers.push(curHeader); last = null; continue; }
+      if (el.matches('.tpl_shop_title')) {
+        const t = [...el.querySelectorAll(':scope > p.title')].find(x => txt(x)); const descs = [...el.querySelectorAll(':scope > p.desc')].map(txt);
+        if (!t && !descs.length) continue;
+        if (!out.intro && descs.length && !out.products.length && !out.headers.length) { out.intro = descs.join(' '); }
+        const per = descs.find(d => L.periodLabel.test(d)) || null;
+        if (t || per) { pendingTitle = t ? txt(t) : pendingTitle; pendingPeriod = per; pendingDescs = descs; }
+        continue;
+      }
+      if (el.matches('.tpl_shop_product_set')) {
+        const big = el.querySelector('.list_item.big') || el;
+        const names = [...big.querySelectorAll('.item_name_wrap')].map(txt).filter(x => x);
+        if (!names.length) continue; // 빈 템플릿(이미지만 있는 세트) 무시
+        const name = names.join(' ');
+        const ps = big.querySelector('.price_side');
+        const badge = ps && ps.querySelector('.percent_badge');
+        const del = ps && ps.querySelector('del');
+        const orange = ps && (ps.querySelector('.price_orange') || ps.querySelector('.price'));
+        const priceText = txt(ps);
+        const store = /[$€£¥₩]|USD|EUR|JPY|KRW/.test(priceText);
+        const numOf = s => {
+          s = norm(s);
+          if (store) { const m = s.match(/\d[\d,.\s]*/); if (!m) return null; let v = m[0].replace(/\s/g, ''); if (/,\d{2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.'); else v = v.replace(/,/g, ''); return parseFloat(v); }
+          const m = s.match(/\d{1,3}(?:[.,\s]\d{3})+|\d+/); return m ? +m[0].replace(/\D/g, '') : null; };
+        const p = {
+          name, names, title: pendingTitle, period: pendingPeriod, descs: pendingDescs || [], header: curHeader,
+          rate: badge ? numOf(badge.textContent) : null,
+          normal: del ? numOf(del.textContent) : null,
+          sale: orange ? numOf(orange.textContent.replace(del ? del.textContent : '', '')) : null,
+          currency: store ? '스토어' : L.silver.test(priceText) ? '은화' : L.pearl.test(priceText) ? '펄' : null, priceText,
+          sections: [], notes: [], links: [], idx: out.products.length,
+        };
+        if (!del && orange) p.sale = numOf(orange.textContent);
+        // 세트 안을 문서 순서대로 훑으며 '구성품/보너스/선택' 제목 뒤에 오는 아이템을 해당 제목에 배정
+        // (한 shop_item_list 안에 제목이 여러 개 있거나 list_title이 중첩된 경우도 처리)
+        let cur = null, curLT = null, lastWasTitle = false;
+        for (const node of el.querySelectorAll('.list_title p.title, .item_name_wrap')) {
+          if (node.closest('.list_item.big')) continue;
+          const t = txt(node);
+          if (node.matches('p.title')) {
+            if (!t) continue;
+            const lt = node.closest('.list_title');
+            if (cur && lastWasTitle && lt === curLT) cur.title += ' ' + t;
+            else { cur = { title: t, items: [] }; p.sections.push(cur); }
+            curLT = lt; lastWasTitle = true;
+          } else {
+            if (!t) continue;
+            if (!cur) { cur = { title: '', items: [] }; p.sections.push(cur); }
+            cur.items.push(t); lastWasTitle = false;
+          }
+        }
+        el.querySelectorAll('a').forEach(a => p.links.push({ text: txt(a), href: a.getAttribute('href') || '' }));
+        out.products.push(p); last = p; pendingPeriod = null; pendingTitle = null; pendingDescs = null;
+        continue;
+      }
+      if (inSet(el)) continue;
+      if (el.matches('ul, ol') && last) { el.querySelectorAll(':scope > li').forEach(li => last.notes.push(txt(li))); continue; }
+      if (el.matches('a') && last) { last.links.push({ text: txt(el), href: el.getAttribute('href') || '' }); }
+    }
+    return out;
+  }
+  // ---------- compare ----------
+  function classifySections(p) {
+    const base = [], bonus = [], select = { headers: [], items: [] };
+    let mode = null;
+    for (const s of p.sections) {
+      const t = s.title.replace(/\s*:$/, '');
+      if (L.base.test(t)) mode = 'base'; else if (L.bonus.test(t)) mode = 'bonus';
+      else if (t) { mode = 'select'; select.headers.push(t); }
+      const list = mode === 'base' ? base : mode === 'bonus' ? bonus : mode === 'select' ? select.items : base;
+      list.push(...s.items.map(parseItem));
+    }
+    return { base, bonus, select };
+  }
+  function cmpItems(exp, got) {
+    // exp/got: [{name,qty,raw}] ; returns {ok, diffs:[{type,exp,got}]}
+    const diffs = []; const g = got.map(x => ({ ...x, used: false }));
+    const unmatched = [];
+    for (const e of exp) {
+      let hit = g.find(x => !x.used && key(x.name) === key(e.name) && (e.qty == null || x.qty == null ? true : x.qty === e.qty));
+      if (hit) { hit.used = true; if (e.qty != null && hit.qty == null) diffs.push({ type: '수량 표기 누락', exp: e.raw, got: hit.raw }); continue; }
+      hit = g.find(x => !x.used && key(x.name) === key(e.name));
+      if (hit) { hit.used = true; diffs.push({ type: '수량 불일치', exp: e.raw, got: hit.raw }); continue; }
+      unmatched.push(e);
+    }
+    for (const e of unmatched) {
+      let best = null, bs = 0;
+      for (const x of g) if (!x.used) { const s = sim(e.name, x.name); if (s > bs) { bs = s; best = x; } }
+      if (best && bs >= 0.6) { best.used = true; diffs.push({ type: (e.qty != null && best.qty != null && e.qty !== best.qty) ? '이름·수량 불일치' : '이름 불일치', exp: e.raw, got: best.raw }); }
+      else diffs.push({ type: '공지에 누락', exp: e.raw, got: '' });
+    }
+    for (const x of g) if (!x.used) diffs.push({ type: '엑셀에 없음', exp: '', got: x.raw });
+    return diffs;
+  }
+
+  function expectedEnd(e) {
+    const disc = e.rate && e.rate > 0;
+    if (disc && e.dend && e.dend !== '상시') return e.dend;
+    if (e.end && e.end !== '상시') return e.end;
+    if (e.dend && e.dend !== '상시') return e.dend;
+    if (e.end === '상시' || e.dend === '상시') return '상시';
+    return null;
+  }
+
+  function parsePeriod(text, lang, year) {
+    if (!text) return null;
+    const ds = findDates(text, lang, year);
+    const parts = norm(text).split(/\s(?:~|～|-|–|—|au|bis)\s|~/);
+    const r = { raw: text, dates: ds, start: ds[0] || null, end: ds[1] || null, afterMaint: false, beforeMaint: L.beforeMaint.test(text), permanent: false, utc: /UTC/i.test(text) };
+    if (ds.length === 1 && r.beforeMaint && !L.permanent.test(text) && !/~/.test(norm(text).replace(/まで$/, ''))) { r.end = ds[0]; r.start = null; r.endOnly = true; }
+    if (parts.length >= 2) { r.afterMaint = L.afterMaint.test(parts[0]); r.permanent = L.permanent.test(parts.slice(1).join(' ')) && ds.length < 2; }
+    else { r.afterMaint = L.afterMaint.test(text); r.permanent = L.permanent.test(text) && ds.length < 2; }
+    return r;
+  }
+
+  function parseLimit(notes) {
+    const line = notes.find(n => L.limitLabel.test(n));
+    if (!line) return null;
+    const body = line.replace(L.limitLabel, '');
+    const n = (body.match(/\d+/) || [])[0];
+    const scope = (L.scope.find(([, re]) => re.test(body)) || [])[0] || null;
+    const reset = (L.reset.find(([, re]) => re.test(body)) || [])[0] || null;
+    return { line, n: n ? +n : null, scope, reset };
+  }
+
+  function check(e, p, lang) {
+    // returns array of {field, status: ok|err|warn|info, exp, got, msg}
+    const R = []; const add = (field, status, exp, got, msg) => R.push({ field, status, exp: exp == null ? '' : String(exp), got: got == null ? '' : String(got), msg: msg || '' });
+    // name
+    const cands = [p.title, p.name, ...(p.names || [])].filter(x => x);
+    const shown = p.title || p.name;
+    const exact = cands.find(x => norm(x) === norm(e.name));
+    if (exact) add('상품명', 'ok', e.name, exact);
+    else { const k = cands.find(x => key(x) === key(e.name)); if (k) add('상품명', 'warn', e.name, k, '띄어쓰기/기호 차이'); else add('상품명', 'err', e.name, shown, '상품명이 다릅니다'); }
+    if (p.title && norm(p.title) !== norm(p.name) && !(p.names || []).some(n => norm(n) === norm(p.title))) add('상품 박스 이름', 'info', p.title, p.name, '제목과 상품 박스 이름이 다릅니다 (의도된 표기인지 확인)');
+
+    // price
+    const disc = e.rate != null && e.rate > 0;
+    const isCatDisc = e.normal == null && e.sale == null && disc;
+    const isStore = p.currency === '스토어' || [e.normal, e.sale].some(v => v != null && !Number.isInteger(v));
+    const cur = isStore ? '스토어' : e.silver ? '은화' : '펄';
+    if (isCatDisc) {
+      const pct = Math.round(e.rate * 100);
+      add('할인율', p.rate === pct ? 'ok' : 'err', pct + '%', p.rate != null ? p.rate + '%' : '(없음)');
+    } else {
+      if (disc) {
+        const pct = Math.round(e.rate * 100);
+        add('할인율', p.rate === pct ? 'ok' : 'err', pct + '%', p.rate != null ? p.rate + '%' : '(표시 없음)');
+        add('정상가', p.normal === e.normal ? 'ok' : 'err', fmtN(e.normal), p.normal != null ? fmtN(p.normal) : '(표시 없음)');
+        add('할인가', p.sale === e.sale ? 'ok' : 'err', fmtN(e.sale), p.sale != null ? fmtN(p.sale) : '(없음)');
+        if (e.normal != null && e.sale != null) {
+          const calc = Math.floor(e.normal * (1 - e.rate) + 1e-6);
+          const implied = Math.round((1 - e.sale / e.normal) * 100);
+          if (Math.abs(calc - e.sale) > 1 && implied !== pct) add('엑셀 계산', 'warn', `${fmtN(e.normal)} × (1-${pct}%) ≈ ${fmtN(calc)}`, fmtN(e.sale), '엑셀의 정상가·할인율·할인가가 서로 맞지 않습니다 (원본 확인 필요)');
+        }
+      } else {
+        const price = e.sale != null ? e.sale : e.normal;
+        if (e.normal != null && e.sale != null && e.normal !== e.sale) add('가격', 'warn', `${fmtN(e.normal)} → ${fmtN(e.sale)}`, p.priceText, '엑셀에 할인율 없이 정상가와 할인가가 다릅니다');
+        add('가격', p.sale === price && p.normal == null ? 'ok' : 'err', fmtN(price), p.normal != null ? `${fmtN(p.normal)} → ${fmtN(p.sale)}` : fmtN(p.sale));
+        if (p.rate != null) add('할인율', 'err', '(할인 없음)', p.rate + '%', '엑셀에 할인이 없는데 할인 배지가 있습니다');
+      }
+      if (p.currency && p.currency !== cur) add('재화', 'err', cur, p.currency);
+    }
+
+    // items
+    if (!isCatDisc) {
+      const s = classifySections(p);
+      if (!p.sections.length) { if (e.base.length + e.bonus.length > 0) add('구성품 (엑셀 기본상품)', 'info', [...e.base, ...e.bonus].map(x => x.raw).join('\n'), '(공지에 구성품 목록 없음)', '구성품 목록을 표시하지 않는 형식'); }
+      else {
+      const cmp = (label, exp, got) => {
+        if (!exp.length && !got.length) return;
+        const d = cmpItems(exp, got);
+        if (!d.length) add(label, 'ok', exp.map(x => x.raw).join('\n'), got.map(x => x.raw).join('\n'));
+        else d.forEach(x => add(label, x.type === '수량 표기 누락' ? 'warn' : 'err', x.exp, x.got, x.type));
+      };
+      // 엑셀 기본상품 ↔ 공지 '구성품', 엑셀 증정상품 ↔ 공지 '보너스'
+      const LB = '구성품 (엑셀 기본상품)', LN = '보너스 (엑셀 증정상품)';
+      const dB = (e.base.length || s.base.length) ? cmpItems(e.base, s.base) : [];
+      const dN = (e.bonus.length || s.bonus.length) ? cmpItems(e.bonus, s.bonus) : [];
+      // 구성품과 보너스가 서로 뒤바뀐 항목 찾기
+      const moved = [];
+      for (const [from, to, fromL, toL] of [[dB, dN, '구성품', '보너스'], [dN, dB, '보너스', '구성품']]) {
+        for (const m of from.filter(x => x.type === '공지에 누락')) {
+          const it = parseItem(m.exp);
+          const j = to.findIndex(x => x.type === '엑셀에 없음' && key(parseItem(x.got).name) === key(it.name));
+          if (j >= 0) { moved.push({ exp: `${m.exp} → ${fromL}`, got: `${to[j].got} → ${toL}에 표기`, msg: `엑셀은 ${fromL === '구성품' ? '기본상품' : '증정상품'}인데 공지는 '${toL}'에 넣었습니다` }); to.splice(j, 1); m.type = '_moved'; }
+        }
+      }
+      const report = (label, exp, got, d) => {
+        d = d.filter(x => x.type !== '_moved');
+        if (!exp.length && !got.length) return;
+        if (!d.length) add(label, 'ok', exp.map(x => x.raw).join('\n') || '(없음)', got.map(x => x.raw).join('\n') || '(없음)');
+        else d.forEach(x => add(label, x.type === '수량 표기 누락' ? 'warn' : 'err', x.exp || '(없음)', x.got || '(없음)', x.type));
+      };
+      report(LB, e.base, s.base, dB);
+      report(LN, e.bonus, s.bonus, dN);
+      moved.forEach(m => add('구성품 ↔ 보너스 위치', 'err', m.exp, m.got, m.msg));
+      const es = e.select || { header: null, groups: [], items: [] };
+      if (es.items.length || s.select.items.length) {
+        cmp('선택 상품 (엑셀 선택상품)', es.items, s.select.items);
+        const hdr = s.select.headers.filter(h => !/^■/.test(h));
+        if (es.header) {
+          const got = hdr[0] || '';
+          const ok = norm(es.header).replace(/:$/, '') === norm(got).replace(/:$/, '');
+          const nE = (es.header.match(/\d+/) || [])[0], nG = (got.match(/\d+/) || [])[0];
+          if (ok) add('선택 조건', 'ok', es.header, got);
+          else if (nE && nG && nE !== nG) add('선택 조건', 'err', es.header, got || '(없음)', '선택 개수가 다릅니다');
+          else if (lang === 'KR') add('선택 조건', key(es.header) === key(got) ? 'warn' : 'err', es.header, got || '(없음)', '선택 조건 문구가 다릅니다');
+          else add('선택 조건', 'info', es.header, got || '(없음)', '문구 차이 — 직접 확인');
+        }
+      }
+      }
+    }
+
+    // period
+    const year = e.start ? e.start.y : null;
+    const per = parsePeriod(p.period, lang, year);
+    const expEnd = expectedEnd(e);
+    if (!per) add('판매기간', 'err', `${fmtD(e.start)} ~ ${fmtD(expEnd)}`, '(판매기간 없음)');
+    else {
+      if (per.endOnly) add('시작일', 'info', fmtD(e.start), '(종료일만 표기)', '공지에 시작일이 없는 형식입니다');
+      const sOk = per.endOnly || per.start && sameDay(per.start, e.start) && (per.start.time ? per.start.time === e.start.time : per.afterMaint);
+      const sTxt = per.start ? fmtD(per.start) + (per.afterMaint && !per.start.time ? ' 점검 후' : '') : '?';
+      if (per.endOnly) {} else if (sOk) add('시작일', per.afterMaint && !per.start.time ? 'info' : 'ok', fmtD(e.start), sTxt, per.afterMaint && !per.start.time ? '"정기점검 후" 표기 — 엑셀 시작 시각 ' + e.start.time : '');
+      else add('시작일', 'err', fmtD(e.start), sTxt);
+      if (expEnd === '상시') add('종료일', per.permanent ? 'ok' : 'err', '상시', per.permanent ? '상시' : (per.end ? fmtD(per.end) : '?'));
+      else if (expEnd) {
+        const eOk = per.end && sameDay(per.end, expEnd) && (!per.end.time || per.end.time === expEnd.time);
+        if (eOk && per.beforeMaint && !per.end.time) add('종료 시각', 'info', expEnd.time, '정기점검 전', '점검 전 표기 — 시각 직접 확인');
+        let alt = false;
+        if (!eOk && e.end && e.end !== '상시' && e.dend && e.dend !== '상시' && per.end) alt = sameDay(per.end, e.end) || sameDay(per.end, e.dend);
+        add('종료일', eOk ? 'ok' : alt ? 'warn' : 'err', fmtD(expEnd), per.permanent ? '상시' : per.end ? fmtD(per.end) : '?', alt ? '판매 종료일/할인 종료일 중 다른 쪽과 일치' : '');
+        if (eOk && !per.end.time && !per.beforeMaint) add('종료 시각', 'warn', expEnd.time, '(시각 없음)');
+      }
+      for (const d of per.dates) { const w = wdCheck(d, lang); if (w) add('요일', 'err', w.expected, w.got, `${d.m}/${d.d} 의 요일이 틀렸습니다`); }
+      if (!per.utc && !per.afterMaint && !per.beforeMaint) add('UTC 표기', 'warn', '(UTC)', '없음');
+    }
+
+    // limit
+    const lim = parseLimit(p.notes);
+    if (e.limit) {
+      if (e.limit.none) { if (lim) add('구매 제한', 'warn', '없음', lim.line, '엑셀은 구매 제한 없음'); else add('구매 제한', 'ok', '없음', '(표시 없음)'); }
+      else if (e.limit.unparsed) add('구매 제한', 'info', e.limit.raw, lim ? lim.line : '(없음)', '엑셀 구매제한 형식을 해석하지 못했습니다');
+      else {
+        const L2 = e.limit; const expTxt = `${SCOPE_KR[L2.scope]} 당 ${L2.n}개 (${RESET_KR[L2.reset]})`;
+        if (!lim) add('구매 제한', 'err', expTxt, '(없음)', '공지에 구매 제한 문구가 없습니다');
+        else {
+          const errs = [];
+          if (lim.n !== L2.n) errs.push('수량');
+          if (lim.scope && lim.scope !== L2.scope) errs.push('대상(가문/계정/캐릭터)');
+          if (lim.reset && lim.reset !== L2.reset) errs.push('초기화 주기');
+          if (!lim.reset) errs.push('초기화 문구 인식 불가');
+          if (errs.length) add('구매 제한', 'err', expTxt, lim.line, errs.join(', ') + ' 다름');
+          else if (lang === 'KR' && norm(lim.line).replace(/\s/g, '') !== ('구매 제한 : ' + expTxt).replace(/\s/g, '')) add('구매 제한', 'warn', '구매 제한 : ' + expTxt, lim.line, '내용은 맞지만 표준 문구와 다릅니다');
+          else add('구매 제한', 'ok', expTxt, lim.line);
+        }
+      }
+    } else if (lim) add('구매 제한', 'info', '(엑셀 미기재)', lim.line);
+
+    // notes
+    const notesTxt = p.notes.join('\n');
+    const has = re => p.notes.some(n => re.test(n));
+    const want = { belgium: false, shai: false, coupon: false, links: [] };
+    const others = [];
+    for (const n of e.notes) {
+      if (/벨기에|네덜란드/.test(n)) want.belgium = true;
+      else if (/확률\s*링/.test(n)) want.links.push(n.replace(/\s*확률\s*링\S*\s*$/, '').trim());
+      else if (/샤이/.test(n)) { want.shai = true; if (/에이전트/.test(n)) want.agent = true; }
+      else if (/쿠폰/.test(n)) want.coupon = true;
+      else if (/UTC\s*등장|등장$|^https?:|^(PC_)?(KR|JP|NA|EU|NA\/EU)\s*:?$|PC\s*공지|^LINK$|참고용/i.test(n)) continue;
+      else others.push(n);
+    }
+    if (want.belgium) add('벨기에·네덜란드 문구', has(L.belgium) ? 'ok' : 'err', '필요', has(L.belgium) ? '있음' : '없음');
+    else if (has(L.belgium)) add('벨기에·네덜란드 문구', 'warn', '엑셀에 없음', '공지에 있음');
+    if (want.shai) {
+      const line = p.notes.find(n => L.shai.test(n));
+      add('샤이 개봉 불가 문구', line ? 'ok' : 'err', '필요', line || '없음');
+      if (line && want.agent && !/에이전트|agent|エージェント/i.test(line)) add('샤이 개봉 불가 문구', 'err', '샤이, 에이전트', line, '에이전트가 빠져 있습니다');
+    }
+    if (want.coupon) add('쿠폰 사용기한 문구', has(L.coupon) ? 'ok' : 'err', '필요', has(L.coupon) ? '있음' : '없음');
+    if (want.links.length) {
+      const links = p.links.filter(l => l.href && !/^#/.test(l.href));
+      if (links.length >= want.links.length) add('확률 링크', 'ok', want.links.join(', '), links.map(l => l.text || l.href).join(', '));
+      else add('확률 링크', 'err', want.links.join(', ') + ` (${want.links.length}개)`, links.length ? links.map(l => l.text || l.href).join(', ') : '(링크 없음)', '확률 링크 개수가 부족합니다');
+      if (lang === 'KR') for (const b of want.links) if (!links.some(l => key(l.text).includes(key(b)))) add('확률 링크', 'warn', b, links.map(l => l.text).join(', ') || '(없음)', `"${b}" 링크 텍스트를 찾지 못했습니다`);
+    } else if (p.links.some(l => l.href && !/^#/.test(l.href))) add('확률 링크', 'info', '(엑셀에 없음)', p.links.map(l => l.text || l.href).join(', '));
+    for (const n of others) {
+      if (lang === 'KR') {
+        const best = p.notes.reduce((a, x) => { const s = sim(n, x); return s > a.s ? { s, x } : a; }, { s: 0, x: '' });
+        const contains = key(notesTxt).includes(key(n));
+        add('비고', contains || best.s > 0.9 ? 'ok' : best.s > 0.6 ? 'warn' : 'info', n, best.x || '(없음)', contains || best.s > 0.9 ? '' : best.s > 0.6 ? '문구가 조금 다릅니다' : '공지에서 찾지 못함 — 직접 확인');
+      } else add('비고', 'info', n, '', '번역 문구라 자동 비교 불가 — 직접 확인');
+    }
+    return R;
+  }
+  function fmtN(n) { return n == null ? '-' : Number(n).toLocaleString('en-US'); }
+
+  function matchProducts(sheetProducts, notice) {
+    const N = notice.products.map(p => ({ p, used: false, group: (p.names || []).length > 1, keys: [p.title, p.name, ...(p.names || [])].filter(x => x) }));
+    const pairs = sheetProducts.map(e => ({ e, p: null }));
+    const per = p => { const r = parsePeriod(p.period, null, null); return r && r.start; };
+    const free = x => x.group || !x.used;
+    // 1) 정확히 일치 (제목/박스 이름 중 하나)
+    for (const pr of pairs) {
+      const e = pr.e;
+      const cands = N.filter(x => free(x) && x.keys.some(k => key(k) === key(e.name)));
+      const hit = cands.find(x => { const s = per(x.p); return s && e.start && s.m === e.start.m && s.d === e.start.d; }) || cands[0];
+      if (hit) { hit.used = true; pr.p = hit.p; pr.how = 'exact'; }
+    }
+    // 2) 유사도 매칭 (점수 높은 순으로 배정)
+    const cand = [];
+    pairs.forEach((pr, i) => { if (pr.p) return; N.forEach((x, j) => { if (!free(x)) return; const sc = Math.max(...x.keys.map(k => sim(pr.e.name, k))); if (sc >= 0.55) cand.push([sc, i, j]); }); });
+    cand.sort((a, b) => b[0] - a[0]);
+    for (const [sc, i, j] of cand) { const pr = pairs[i], x = N[j]; if (pr.p || !free(x)) continue; x.used = true; pr.p = x.p; pr.how = 'fuzzy'; pr.score = sc; }
+    const extra = N.filter(x => !x.used).map(x => x.p);
+    let last = -1;
+    pairs.forEach((pr, i) => { pr.order = pr.p ? pr.p.idx : last + 0.001 * (i + 1); if (pr.p) last = pr.p.idx; });
+    pairs.sort((a, b) => a.order - b.order);
+    return { pairs, extra };
+  }
+
+  function globalChecks(sheet, notice, lang) {
+    const R = []; const add = (field, status, exp, got, msg) => R.push({ field, status, exp: exp == null ? '' : String(exp), got: got == null ? '' : String(got), msg: msg || '' });
+    const year = sheet.date ? sheet.date.y : null;
+    // intro date
+    if (notice.intro && sheet.date) {
+      const d = findDates(notice.intro, lang, year)[0];
+      if (d) add('도입부 날짜', sameDay({ ...d, y: d.y || year }, sheet.date) ? 'ok' : 'err', fmtD(sheet.date), d.raw);
+    }
+    // weekday sweep over whole text
+    const seen = new Set();
+    for (const d of findDates(notice.allText, lang, year)) {
+      const w = wdCheck(d, lang); const k = d.raw;
+      if (w && !seen.has(k)) { seen.add(k); add('요일 (전체 본문)', 'err', w.expected, d.raw, `${d.y}-${d.m}-${d.d} 은(는) ${w.expected}요일입니다`); }
+    }
+    // headers vs excel sections
+    const xs = sheet.sections.map(s => s.title), hs = notice.headers;
+    const used = new Set();
+    for (const s of xs) {
+      const i = hs.findIndex((h, j) => !used.has(j) && key(h) === key(s));
+      if (i >= 0) { used.add(i); add('섹션 제목', norm(hs[i]) === norm(s) ? 'ok' : 'info', s, hs[i], norm(hs[i]) === norm(s) ? '' : '기호/띄어쓰기 차이'); continue; }
+      let b = -1, bs = 0; hs.forEach((h, j) => { if (!used.has(j)) { const v = sim(h, s); if (v > bs) { bs = v; b = j; } } });
+      if (b >= 0 && bs > 0.6) { used.add(b); add('섹션 제목', 'warn', s, hs[b], '섹션 제목이 다릅니다'); }
+      else add('섹션 제목', 'warn', s, '(없음)', '공지에 해당 섹션이 없습니다');
+    }
+    hs.forEach((h, j) => { if (!used.has(j)) add('섹션 제목', 'info', '(엑셀에 없음)', h); });
+    // toc vs headers
+    if (notice.toc.length) {
+      const tk = notice.toc.map(key), hk = hs.map(key);
+      let bad = 0;
+      notice.toc.forEach((t, i) => { if (!hk.includes(tk[i])) { bad++; const near = hs.reduce((a, h) => { const v = sim(h, t); return v > a.s ? { s: v, h } : a; }, { s: 0, h: '' }); add('목차 ↔ 본문 제목', 'err', near.s > 0.5 ? near.h : '(본문에 없음)', t, `목차 ${i + 1}번 항목이 본문 섹션 제목과 다릅니다`); } });
+      hs.forEach((h, i) => { if (!tk.includes(hk[i]) && !notice.toc.some(t => sim(t, h) > 0.5)) { bad++; add('목차 ↔ 본문 제목', 'err', h, '(목차에 없음)', '본문 섹션이 목차에 빠져 있습니다'); } });
+      if (!bad) {
+        const order = tk.filter(k => hk.includes(k)).join('|') === hk.filter(k => tk.includes(k)).join('|');
+        add('목차 ↔ 본문 제목', order ? 'ok' : 'warn', hs.length + '개 섹션', notice.toc.length + '개 목차', order ? '' : '목차 순서가 본문과 다릅니다');
+      }
+    }
+    return R;
+  }
+
+  function run(sheets, noticeHtml) {
+    const notice = parseNotice(noticeHtml);
+    const lang = sheets[0].lang;
+    const prods = sheets.flatMap(s => s.products);
+    const merged = { ...sheets[0], products: prods, sections: sheets.flatMap(s => s.sections) };
+    const { pairs, extra } = matchProducts(prods, notice);
+    const results = pairs.map(pr => ({ e: pr.e, p: pr.p, how: pr.how, score: pr.score, checks: pr.p ? check(pr.e, pr.p, lang) : [{ field: '상품', status: 'err', exp: pr.e.name, got: '(공지에 없음)', msg: '공지에서 이 상품을 찾지 못했습니다' }] }));
+    for (const r of results) if (r.p && r.e.section && r.p.header && key(r.e.section) !== key(r.p.header) && sim(r.e.section, r.p.header) < 0.6) r.checks.push({ field: '소속 섹션', status: 'warn', exp: r.e.section, got: r.p.header, msg: '다른 섹션 아래에 있습니다' });
+    const global = globalChecks(merged, notice, lang);
+    return { notice, lang, results, extra, global };
+  }
+
+  function scoreSheet(sheet, notice) {
+    if (!sheet.ok || !sheet.products.length) return 0;
+    const ks = new Set(notice.products.map(p => key(p.name)));
+    return sheet.products.filter(p => ks.has(key(p.name))).length;
+  }
+
+  G.PearlCheck = { parseSheet, parseNotice, run, scoreSheet, norm, key, findDates, parseItem };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+(function () {
+  const PC = window.PearlCheck;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const state = { wbName: null, sheets: [], selected: new Set(), manual: false, notice: '', filter: 'issues', sample: true, last: null };
+
+  // ---------- sample (예시) ----------
+  function sampleRows() {
+    const S = d => (Date.UTC(2026, 0, d, 6) / 86400000) + 25569; // Jan d 2026 06:00 UTC
+    return [
+      [null, null, '<시작> 판매&할인', null, null, null, null, null, '시작 날짜 :', null, '1월 8일', null, '국가 :', null, null, 'KR'],
+      [null, null, '기본정보', null, null, null, '상품구성', null, null, null, null, null, null, '가격 정보', null, null, '기간', null, '기타'],
+      [null, null, '주차', null, '명칭', null, '기본상품', null, '증정상품', null, '선택상품', null, '구매제한', '정상가', '할인가', '할인율', '판매', '할인', '카테고리', '비고'],
+      [null, null, '예시 패키지'],
+      [null, 'O', S(8), 'Console', '[예시] 모험 시작 패키지', null, '예시 강화 상자 2개\n예시 의상 선택 상자 1개', null, '예시 인장 5개', null, null, null, '가문/1/없음', 5000, 2500, 0.5, S(22), S(22), 'NEW\n기타 패키지', '벨기에, 네덜란드 구매 불가\n예시 강화 상자 확률 링크'],
+      [null, null, S(8), 'Console', '[예시] 반려동물 선택 패키지', null, null, null, '예시 사료 50개', null, '목록 중 2종 선택 (동일 상품 중복 선택 가능)\n[반려동물] 예시 고양이 1개\n[반려동물] 예시 강아지 1개', null, '가문/3/주간', 2000, 1400, 0.3, S(22), S(22), 'NEW\n반려동물'],
+      [null, null, '예시 은화 상점'],
+      [null, null, S(9) - 0.25, 'Console', '[100은화] 예시 상자', null, '예시 상자 1개', null, null, null, null, null, '가문/1/없음', 100, null, null, S(22), null, 'Event\n은화'],
+    ];
+  }
+  const SAMPLE_NOTICE = `<div class="contents_area"><div>
+<div class="tpl_shop_title"><p class="desc">안녕하세요. 검은사막 콘솔 서비스팀입니다.</p></div>
+<div><p>1월 8일(목) 펄 상점 패키지 상품 및 신규 상품을 안내 드립니다.</p></div>
+<div class="mceTmpl"><div class="table_contents"><div class="inner"><p>목차</p><ul><li><a href="#a">1. 예시 패키지</a></li><li><a href="#b">2. 예시 은화 상점</a></li></ul></div></div></div>
+<div class="tpl_title_bullet"><h2 class="title">예시 패키지</h2></div><hr>
+<div class="tpl_shop_title"><p class="title">[예시] 모험 시작 패키지</p><p class="desc">판매기간: 2026년 1월 8일(목) 06:00 ~ 2026년 1월 22일(목) 06:00 (UTC)</p></div>
+<div class="tpl_shop_product_set dark"><div class="shop_item_list"><div class="list_item big"><div class="info_side"><div class="item_name_wrap">[예시] 모험 시작 패키지</div></div><div class="price_side"><span class="percent_badge">50% ↓</span><span class="price"><del>5,000 펄</del>&nbsp;→ <span class="price_orange">2,500 펄</span></span></div></div></div>
+<div class="shop_item_list"><div class="list_title"><p class="title">구성품</p></div><div class="list_item more_list row"><div class="half_side"><div class="item_name_wrap">예시 강화 상자 2개</div></div><div class="half_side"><div class="item_name_wrap">예시 의상 선택 상자 1개</div></div></div></div>
+<div class="shop_item_list"><div class="list_title"><p class="title">보너스</p></div><div class="list_item more_list row"><div class="half_side"><div class="item_name_wrap">예시 인장 3개</div></div></div></div></div>
+<ul><li>구매 제한 : 가문 당 1개 (기간 초기화 없음)</li><li>벨기에, 네덜란드 지역은 해당 상품의 구매가 제한됩니다.<ul><li><a href="https://example.com/prob">[예시 강화 상자]</a></li></ul></li></ul>
+<div class="tpl_shop_title"><p class="title">[예시] 반려동물 선택 패키지</p><p class="desc">판매기간: 2026년 1월 8일(목) 06:00 ~ 2026년 1월 22일(목) 06:00 (UTC)</p></div>
+<div class="tpl_shop_product_set dark"><div class="shop_item_list"><div class="list_item big"><div class="info_side"><div class="item_name_wrap">[예시] 반려동물 선택 패키지</div></div><div class="price_side"><span class="percent_badge">30% ↓</span><span class="price"><del>2,000 펄</del>&nbsp;→ <span class="price_orange">1,400 펄</span></span></div></div></div>
+<div class="shop_item_list"><div class="list_title"><p class="title">목록 중 2종 선택 (동일 상품 중복 선택 가능)</p></div><div class="list_item more_list row"><div class="half_side"><div class="item_name_wrap">[반려동물] 예시 고양이 1개</div></div><div class="half_side"><div class="item_name_wrap">[반려동물] 예시 강아지 1개</div></div></div></div>
+<div class="shop_item_list"><div class="list_title"><p class="title">보너스</p></div><div class="list_item more_list row"><div class="half_side"><div class="item_name_wrap">예시 사료 50개</div></div></div></div></div>
+<ul><li>구매 제한 : 가문 당 3개 (기간 초기화 없음)</li></ul>
+<div class="tpl_title_bullet"><h2 class="title">예시 은화 상점</h2></div><hr>
+<div class="tpl_shop_title"><p class="title">[100은화] 예시 상자</p><p class="desc">판매기간: 2026년 1월 9일(목) 00:00 ~ 2026년 1월 22일(목) 06:00 (UTC)</p></div>
+<div class="tpl_shop_product_set dark"><div class="shop_item_list"><div class="list_item big"><div class="info_side"><div class="item_name_wrap">[100은화] 예시 상자</div></div><div class="price_side"><span class="price"><span class="price_orange">100 은화</span></span></div></div></div>
+<div class="shop_item_list"><div class="list_title"><p class="title">구성품</p></div><div class="list_item more_list row"><div class="half_side"><div class="item_name_wrap">예시 상자 1개</div></div></div></div></div>
+<ul><li>구매 제한 : 가문 당 1개 (기간 초기화 없음)</li></ul>
+</div></div>`;
+
+  // ---------- excel ----------
+  function setStatus(t) { $('#status').textContent = t || ''; }
+  async function loadWorkbook(file) {
+    setStatus('엑셀을 읽는 중…');
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellStyles: false, cellFormula: false, cellHTML: false });
+      const sheets = [];
+      for (const n of wb.SheetNames) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null, blankrows: true });
+        const s = PC.parseSheet(n, rows);
+        if (s.ok && s.products.length) sheets.push(s);
+      }
+      if (!sheets.length) { setStatus('비교할 수 있는 시트를 찾지 못했습니다. 헤더에 "명칭" 열이 있는 시트가 필요합니다.'); return; }
+      state.sheets = sheets; state.wbName = file.name; state.sample = false; state.manual = false;
+      $('#xname').textContent = file.name;
+      $('#xinfo').textContent = `시트 ${sheets.length}개 인식`;
+      setStatus('');
+      if (state.notice && !state.noticeIsSample) autoSelect(); else { state.selected = new Set(); if (state.noticeIsSample) { state.notice = ''; $('#notice').value = ''; state.noticeIsSample = false; } }
+      renderSheets(); runCheck();
+    } catch (e) { setStatus('엑셀을 읽지 못했습니다: ' + e.message); }
+  }
+  function langOf() { return $('#lang').value; }
+  function visibleSheets() { const l = langOf(); return state.sheets.filter(s => !l || s.lang === l); }
+  function autoSelect() {
+    if (state.manual) return;
+    const parsed = PC.parseNotice(state.notice);
+    if (!parsed.products.length) { state.selected = new Set(); return; }
+    const scored = visibleSheets().map(s => ({ s, sc: PC.scoreSheet(s, parsed) })).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc);
+    state.scores = new Map(scored.map(x => [x.s.name, x.sc]));
+    if (!scored.length) { state.selected = new Set(); return; }
+    const best = scored[0];
+    const prefix = best.s.name.slice(0, 6);
+    // 같은 날짜·같은 언어 시트 중 공지와 겹치는 상품이 2개 이상이면 함께 선택
+    state.selected = new Set(scored.filter(x => x === best || (x.s.lang === best.s.lang && x.s.name.slice(0, 6) === prefix && x.sc >= 2)).map(x => x.s.name));
+  }
+  function renderSheets() {
+    const box = $('#sheets'); box.innerHTML = '';
+    let list = visibleSheets();
+    if (state.scores && state.scores.size) list = [...list].sort((a, b) => (state.scores.get(b.name) || 0) - (state.scores.get(a.name) || 0) || (b.name > a.name ? 1 : -1));
+    list.slice(0, 80).forEach(s => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+      b.setAttribute('aria-pressed', state.selected.has(s.name) ? 'true' : 'false');
+      const sc = state.scores && state.scores.get(s.name);
+      b.innerHTML = esc(s.name) + (sc ? `<span class="sc">·${sc}</span>` : '');
+      b.title = `${s.products.length}개 상품` + (sc ? ` · 공지와 이름이 같은 상품 ${sc}개` : '');
+      b.onclick = () => { state.manual = true; state.selected.has(s.name) ? state.selected.delete(s.name) : state.selected.add(s.name); renderSheets(); runCheck(); };
+      box.appendChild(b);
+    });
+    $('#sheetHint').textContent = state.sheets.length ? `${state.selected.size}개 선택됨` : '';
+  }
+
+  // ---------- run ----------
+  const RANK = { err: 3, warn: 2, info: 1, ok: 0 };
+  function worst(checks) { return checks.reduce((a, c) => RANK[c.status] > RANK[a] ? c.status : a, 'ok'); }
+  function runCheck() {
+    const out = $('#results');
+    const sel = state.sheets.filter(s => state.selected.has(s.name));
+    if (!state.notice.trim()) { out.innerHTML = `<div class="empty">공지 코드를 붙여넣으면 바로 검사합니다.</div>`; state.last = null; return; }
+    if (!sel.length) { out.innerHTML = `<div class="empty">${state.sheets.length ? '공지와 맞는 시트를 찾지 못했습니다. 왼쪽에서 비교할 시트를 직접 선택하세요.' : '원본 엑셀을 올려주세요.'}</div>`; state.last = null; return; }
+    let r;
+    try { r = PC.run(sel, state.notice); } catch (e) { out.innerHTML = `<div class="empty">검사 중 오류가 났습니다: ${esc(e.message)}</div>`; return; }
+    if (!r.notice.products.length) { out.innerHTML = `<div class="empty">공지 코드에서 상품 박스(tpl_shop_product_set)를 찾지 못했습니다. 에디터의 소스(HTML) 보기에서 복사했는지 확인하세요.</div>`; return; }
+    state.last = { r, sel };
+    render();
+  }
+  function render() {
+    const { r, sel } = state.last; const out = $('#results');
+    const items = r.results.map(x => ({ ...x, w: worst(x.checks) }));
+    const cnt = { err: 0, warn: 0, info: 0, ok: 0 };
+    items.forEach(x => cnt[x.w]++);
+    const gW = worst(r.global);
+    const allChecks = items.flatMap(x => x.checks).concat(r.global);
+    const nErr = allChecks.filter(c => c.status === 'err').length;
+    const nWarn = allChecks.filter(c => c.status === 'warn').length;
+    let h = '';
+    if (state.sample) h += `<div class="banner">예시 데이터로 보여주는 화면입니다. 원본 엑셀과 공지 코드를 넣으면 실제 결과로 바뀝니다.</div>`;
+    h += `<div class="summary">
+      <div class="tile err"><div class="n">${nErr}</div><div class="l">오류 항목 · 상품 ${cnt.err}개</div></div>
+      <div class="tile warn"><div class="n">${nWarn}</div><div class="l">확인 필요 · 상품 ${cnt.warn}개</div></div>
+      <div class="tile ok"><div class="n">${cnt.ok + cnt.info}</div><div class="l">문제 없는 상품</div></div>
+      <div class="tile info"><div class="n">${r.extra.length}</div><div class="l">엑셀에 없는 공지 상품</div></div>
+    </div>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="보기">
+        <button type="button" data-f="issues" aria-pressed="${state.filter === 'issues'}">문제만</button>
+        <button type="button" data-f="all" aria-pressed="${state.filter === 'all'}">전체</button>
+      </div>
+      <span class="meta">${esc(sel.map(s => s.name).join(', '))} · ${r.lang} · 엑셀 상품 ${r.results.length}개 / 공지 상품 ${r.notice.products.length}개</span>
+      <button class="btn" type="button" id="copy">오류 목록 복사</button>
+    </div>`;
+    // global
+    h += `<p class="sec-h">공지 전체</p>` + block('공지 구성 (도입부·요일·섹션·목차)', '', gW, r.global);
+    if (r.extra.length) h += `<p class="sec-h">엑셀에 없는 공지 상품</p>` + block(`${r.extra.length}개`, '', 'err', r.extra.map(p => ({ field: '상품', status: 'err', exp: '(엑셀에 없음)', got: p.title || p.name, msg: '시트 선택이 맞는지, 상품명이 바뀌었는지 확인' })));
+    h += `<p class="sec-h">상품별 (공지 순서)</p><div class="list">`;
+    for (const x of items) {
+      if (state.filter === 'issues' && (x.w === 'ok' || x.w === 'info')) continue;
+      const where = `${x.e.sheet} ${x.e.row}행` + (x.how === 'fuzzy' ? ' · 이름 유사 매칭' : '');
+      h += block(x.e.name, where, x.w, x.checks);
+    }
+    if (state.filter === 'issues' && !items.some(x => x.w === 'err' || x.w === 'warn')) h += `<div class="empty">모든 상품이 엑셀과 일치합니다.</div>`;
+    h += `</div>`;
+    out.innerHTML = h;
+    out.querySelectorAll('.seg button').forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(); });
+    $('#copy').onclick = e => copyReport(e.currentTarget);
+  }
+  const LABEL = { err: '오류', warn: '확인', info: '참고', ok: '일치' };
+  function block(title, where, w, checks) {
+    const show = state.filter === 'all' ? checks : checks.filter(c => c.status !== 'ok');
+    const okN = checks.filter(c => c.status === 'ok').length;
+    const counts = ['err', 'warn', 'info'].map(s => { const n = checks.filter(c => c.status === s).length; return n ? `<span class="pill ${s}">${LABEL[s]} ${n}</span>` : ''; }).join('');
+    const open = w === 'err' || w === 'warn' || state.filter === 'all';
+    let t = `<details class="prod ${w}" ${open ? 'open' : ''}><summary><span class="nm">${esc(title)}</span>${where ? `<span class="where">${esc(where)}</span>` : ''}${counts || `<span class="pill ok">일치</span>`}</summary>`;
+    if (show.length) {
+      t += `<div class="tbl"><table><thead><tr><th>항목</th><th>엑셀</th><th>공지</th><th>메모</th></tr></thead><tbody>`;
+      for (const c of show) t += `<tr class="s-${c.status}"><td class="f">${esc(c.field)}</td><td class="v">${esc(c.exp)}</td><td class="v g">${esc(c.got)}</td><td class="m">${esc(c.msg)}</td></tr>`;
+      t += `</tbody></table></div>`;
+    }
+    if (okN && state.filter !== 'all') t += `<div class="okline">일치 ${okN}개 항목 숨김</div>`;
+    return t + `</details>`;
+  }
+  function copyReport(btn) {
+    const { r, sel } = state.last;
+    const lines = [`[펄 상점 공지 검수] ${sel.map(s => s.name).join(', ')}`];
+    const fmt = c => `  - ${c.field}: 엑셀 "${c.exp.replace(/\n/g, ' / ')}" / 공지 "${c.got.replace(/\n/g, ' / ')}"${c.msg ? ` (${c.msg})` : ''}`;
+    const g = r.global.filter(c => c.status === 'err' || c.status === 'warn');
+    if (g.length) { lines.push('', '■ 공지 전체'); g.forEach(c => lines.push(fmt(c))); }
+    if (r.extra.length) { lines.push('', '■ 엑셀에 없는 공지 상품'); r.extra.forEach(p => lines.push('  - ' + (p.title || p.name))); }
+    for (const x of r.results) {
+      const bad = x.checks.filter(c => c.status === 'err' || c.status === 'warn');
+      if (!bad.length) continue;
+      lines.push('', `■ ${x.e.name} (${x.e.sheet} ${x.e.row}행)`); bad.forEach(c => lines.push(fmt(c)));
+    }
+    if (lines.length === 1) lines.push('', '오류 없음');
+    const text = lines.join('\n');
+    const done = ok => { btn.textContent = ok ? '복사됨' : '복사 실패 — 아래 창에서 직접 복사'; setTimeout(() => btn.textContent = '오류 목록 복사', 1800); };
+    navigator.clipboard.writeText(text).then(() => done(true), () => {
+      done(false);
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.minHeight = '160px'; ta.readOnly = true;
+      btn.closest('.toolbar').after(ta); ta.select();
+    });
+  }
+
+  // ---------- events ----------
+  const drop = $('#drop');
+  $('#xfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadWorkbook(f); });
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadWorkbook(f); });
+  let timer;
+  $('#notice').addEventListener('input', e => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      state.notice = e.target.value; state.noticeIsSample = false;
+      if (state.sample) { state.sheets = []; state.selected = new Set(); state.sample = false; $('#xname').textContent = '엑셀 파일을 끌어다 놓거나 클릭해서 선택'; $('#xinfo').textContent = '판매&할인 툴에서 생성된 원본 (.xlsx)'; }
+      state.manual = false; autoSelect(); renderSheets(); runCheck();
+    }, 300);
+  });
+  $('#nfile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; $('#notice').value = await f.text(); $('#notice').dispatchEvent(new Event('input')); });
+  $('#clearN').onclick = () => { $('#notice').value = ''; $('#notice').dispatchEvent(new Event('input')); };
+  $('#lang').addEventListener('change', () => { state.manual = false; autoSelect(); renderSheets(); runCheck(); });
+
+  // ---------- boot with example ----------
+  const ex = PC.parseSheet('예시_KR', sampleRows());
+  state.sheets = [ex]; state.selected = new Set([ex.name]); state.notice = SAMPLE_NOTICE; state.noticeIsSample = true;
+  $('#notice').value = SAMPLE_NOTICE;
+  $('#xname').textContent = '예시_KR (샘플)';
+  renderSheets(); runCheck();
+})();
+</script>
+
+</body>
+</html>
