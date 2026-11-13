@@ -95,7 +95,7 @@ details .inner{display:flex;flex-direction:column;gap:10px;padding:10px 0 4px}
   <h2>2. 완료 공지용 (2차)</h2>
   <div class="row">
     <div class="field"><label for="end">점검 종료</label><input type="datetime-local" id="end"></div>
-    <div class="field"><label for="upd">최종 수정 시각</label><input type="datetime-local" id="upd"><label class="hint" for="updnow" style="font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" id="updnow"> 현재 시각 사용</label></div>
+    <div class="field"><label for="upd">최종 수정 시각</label><input type="datetime-local" id="upd"><label class="hint" for="updnow" style="font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" id="updnow"> 현재 시각 사용 (날짜는 점검 종료일)</label></div>
   </div>
 
   <h2>3. 거래소 창고로 이동된 아이템 (2차)</h2>
@@ -390,7 +390,7 @@ if (typeof document!=='undefined') (function(){
   if(saved&&saved.ui) ui=saved.ui;
   $('updnow').checked=ui.now!==false;
 
-  function nowKST(){return new Date(Date.now()+9*3600e3).toISOString().slice(0,16);}
+  function nowKST(){var n=new Date(Date.now()+9*3600e3).toISOString().slice(0,16); var d=($('end').value||$('start').value||n).slice(0,10); return d+n.slice(10);}
   function state(){
     var auto=$('updnow').checked; $('upd').disabled=auto; if(auto)$('upd').value=nowKST();
     var it={},raw={};
