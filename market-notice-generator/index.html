@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>통합 거래소 점검 공지 생성기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* layout: left column = inputs (what changes each time), right column = generated notice per language */
+:root{
+  --bg:#f3f5f6; --panel:#ffffff; --ink:#18242b; --muted:#5d6b73; --line:#d5dce0;
+  --accent:#0c6b74; --accent-ink:#ffffff; --accent-soft:#e0f0f1;
+  --ok:#1f7a45; --ok-soft:#e2f3e8; --warn:#a15c00; --warn-soft:#fdefd8;
+  --font-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans JP",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11181c; --panel:#1a2328; --ink:#e6ecef; --muted:#97a5ad; --line:#2f3b42;
+    --accent:#4fb6bf; --accent-ink:#06272b; --accent-soft:#17353a;
+    --ok:#6fcf97; --ok-soft:#173224; --warn:#f0b455; --warn-soft:#3a2c12;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11181c; --panel:#1a2328; --ink:#e6ecef; --muted:#97a5ad; --line:#2f3b42;
+  --accent:#4fb6bf; --accent-ink:#06272b; --accent-soft:#17353a;
+  --ok:#6fcf97; --ok-soft:#173224; --warn:#f0b455; --warn-soft:#3a2c12;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.55}
+.wrap{max-width:1240px;margin:0 auto;padding:24px 20px 48px;display:flex;flex-direction:column;gap:18px}
+header h1{margin:0;font-size:22px;font-weight:600;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--muted);max-width:65ch}
+.grid{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:16px;min-width:0}
+h2{margin:0;font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label,.lab{font-size:13px;font-weight:500}
+.hint{font-size:12.5px;color:var(--muted)}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row>.field{flex:1 1 150px}
+input,textarea,button{font:inherit;color:inherit}
+input[type=datetime-local],input[type=number],input[type=text],textarea{
+  width:100%;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:0}
+textarea{resize:vertical;font-size:13px;line-height:1.5}
+textarea.code{font-family:var(--font-mono);font-size:12.5px;white-space:pre;overflow:auto}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.seg button{flex:1;border:0;background:transparent;padding:8px 10px;cursor:pointer;font-weight:500;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:7px 12px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.done{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font-size:12.5px;border-radius:999px;padding:2px 10px;background:var(--ok-soft);color:var(--ok);font-variant-numeric:tabular-nums}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.times{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.time{border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--bg)}
+.time b{display:block;font-size:12px;color:var(--muted);font-weight:500}
+.time span{font-variant-numeric:tabular-nums;font-weight:500}
+.copyrow{display:flex;gap:8px;align-items:center}
+.copyrow input{flex:1}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+details summary{cursor:pointer;font-weight:500;font-size:13px}
+details .inner{display:flex;flex-direction:column;gap:10px;padding:10px 0 4px}
+.preview{border:1px solid var(--line);border-radius:8px;padding:16px;overflow-x:auto;background:var(--bg);font-size:14px}
+.preview table{border-collapse:collapse;margin:10px 0}
+.preview td{border:1px solid var(--line);padding:5px 9px;font-size:13px}
+.preview p{margin:0;min-height:1.2em}
+.preview hr{border:0;border-top:1px solid var(--line)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>통합 거래소 점검 공지 생성기</h1>
+  <p>일시와 아이템 목록만 넣으면 1차(사전) 공지와 2차(완료) 공지를 5개 언어로 만듭니다. NA·EU 시각과 서머타임(PDT/PST)은 한국 시각에서 자동 계산합니다.</p>
+</header>
+
+<div class="grid">
+<section class="panel" aria-label="입력">
+  <h2>1. 점검 일정 (한국 시각)</h2>
+  <div class="row">
+    <div class="field"><label for="start">점검 시작</label><input type="datetime-local" id="start"></div>
+    <div class="field" style="flex:0 1 110px"><label for="dur">예상 소요(분)</label><input type="number" id="dur" min="1" step="5" placeholder="비우면 ~"></div>
+  </div>
+
+  <h2>2. 완료 공지용 (2차)</h2>
+  <div class="row">
+    <div class="field"><label for="end">점검 종료</label><input type="datetime-local" id="end"></div>
+    <div class="field"><label for="upd">최종 수정 시각</label><input type="datetime-local" id="upd"><label class="hint" for="updnow" style="font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" id="updnow"> 현재 시각 사용</label></div>
+  </div>
+
+  <h2>3. 거래소 창고로 이동된 아이템 (2차)</h2>
+  <div class="pills" id="counts"></div>
+  <details open>
+    <summary>언어별 목록</summary>
+    <div class="inner">
+      <div class="field"><label for="it-KR">한국어</label><textarea id="it-KR" rows="5"></textarea></div>
+      <div class="field"><label for="it-EN">영어</label><textarea id="it-EN" rows="5"></textarea></div>
+      <div class="field"><label for="it-DE">독일어</label><textarea id="it-DE" rows="5"></textarea></div>
+      <div class="field"><label for="it-FR">프랑스어</label><textarea id="it-FR" rows="5"></textarea></div>
+      <div class="field"><label for="it-JP">일본어</label><textarea id="it-JP" rows="5"></textarea></div>
+    </div>
+  </details>
+</section>
+
+<section class="panel" aria-label="결과">
+  <div class="head">
+    <h2>공지 단계</h2>
+    <div class="seg" id="stage" role="group" aria-label="공지 단계" style="min-width:260px">
+      <button type="button" data-v="1">1차 · 사전 공지</button>
+      <button type="button" data-v="2">2차 · 완료 공지</button>
+    </div>
+  </div>
+  <div class="times" id="times"></div>
+  <div class="seg" id="lang" role="group" aria-label="언어">
+    <button type="button" data-v="KR">한국어</button>
+    <button type="button" data-v="EN">English</button>
+    <button type="button" data-v="DE">Deutsch</button>
+    <button type="button" data-v="FR">Français</button>
+    <button type="button" data-v="JP">日本語</button>
+  </div>
+  <div class="field"><label for="o-title">제목</label>
+    <div class="copyrow"><input type="text" id="o-title" readonly><button class="btn" type="button" data-copy="o-title">복사</button></div></div>
+  <div class="field" id="subwrap"><label for="o-sub">부제목</label>
+    <div class="copyrow"><input type="text" id="o-sub" readonly><button class="btn" type="button" data-copy="o-sub">복사</button></div></div>
+  <div class="field">
+    <div class="head"><label for="o-body">본문 HTML</label><button class="btn primary" type="button" data-copy="o-body">본문 HTML 복사</button></div>
+    <textarea id="o-body" class="code" rows="12" readonly></textarea>
+  </div>
+  <div class="field"><span class="lab">미리보기</span><div class="preview" id="preview"></div></div>
+</section>
+</div>
+</div>
+
+<script>
+var DEFAULT_ITEMS = {"KR": "흑정령의 발톱 조각\n칸의 심장 : 생명\n로기아의 목걸이\n로기아의 귀걸이\n로기아의 반지\n로기아의 허리띠\n게라노아의 목걸이\n게라노아의 귀걸이\n게라노아의 반지\n게라노아의 허리띠\n마노스 목걸이\n마노스 귀걸이\n마노스 반지\n마노스 허리띠\n프리오네 목걸이\n프리오네 귀걸이\n프리오네 반지\n프리오네 허리띠\n마노스 조련사의 옷\n마노스 수렵꾼의 옷\n마노스 항해사의 옷\n마노스 요리사의 옷\n마노스 연금술사의 옷\n마노스 낚시꾼의 옷\n마노스 채집꾼의 옷\n마노스 공예가의 옷\n크리오 낚시꾼의 옷\n스럴크의 항해복\n로바우의 수렵복\n고르가스의 연금복\n로로주의 요리복\n이자우로의 조련복\n카르타 채집복\n카르타 공예복\n로기아 낚시꾼의 옷\n로기아 항해사의 옷\n로기아 수렵꾼의 옷\n로기아 연금술사의 옷\n로기아 요리사의 옷\n로기아 조련사의 옷\n로기아 채집꾼의 옷\n로기아 공예가의 옷\n로기아 낚시 의자\n크리오 낚시꾼 의자\n마노스 낚시 의자\n로기아 수렵 가방\n로바우 수렵 가방\n마노스 수렵 가방\n로기아 국자\n로로주 국자\n마노스 국자\n로기아 플라스크\n고르가스 플라스크\n마노스 플라스크\n로기아 마편\n이자우로 마편\n마노스 마편\n로기아 항해 일지\n스럴크 항해 일지\n마노스 항해 일지\n마노스 호미\n마노스 벌목 도끼\n마노스 수액 채취 도구\n마노스 무두질용 칼\n마노스 도축용 칼\n마노스 곡괭이\n도스터의 강철 호미\n도스터의 강철 벌목 도끼\n도스터의 강철 수액 채취 도구\n도스터의 강철 무두질용 칼\n도스터의 강철 도축용 칼\n도스터의 강철 곡괭이\n로기아의 호미\n로기아의 벌목 도끼\n로기아의 수액 채취 도구\n로기아의 무두질용 칼\n로기아의 도축용 칼\n로기아의 곡괭이\n풀의 광명석 : 야생\n풀의 광명석 : 낙원\n풀의 광명석 : 숲\n풀의 광명석 : 세월\n풀의 광명석 : 추적\n풀의 광명석 : 배합\n풀의 광명석 : 연성\n풀의 광명석 : 재량\n풀의 광명석 : 명마\n풀의 광명석 : 파랑\n풀의 광명석 : 초원\n풀의 광명석 : 기회\n풀의 광명석 : 덫\n풀의 광명석 : 비법\n풀의 광명석 : 시간\n풀의 광명석 : 도구\n풀의 광명석 : 질주\n풀의 광명석 : 마차\n풀의 광명석 : 과실\n풀의 광명석 : 미지\n풀의 광명석 : 수완\n정화된 풀의 광명석\n정화된 광명석\n오색빛 광명석\n불완전한 풀의 광명석\n마가한의 유물\n마가한의 파편", "EN": "Black Spirit's Claw Piece\nKhan's Heart: Life\nLoggia Necklace\nLoggia Earring\nLoggia Ring\nLoggia Belt\nGeranoa Necklace\nGeranoa Earring\nGeranoa Ring\nGeranoa Belt\nManos Necklace\nManos Earring\nManos Ring\nManos Belt\nPreonne Necklace\nPreonne Earring\nPreonne Ring\nPreonne Belt\nManos Trainer's Clothes\nManos Hunter's Clothes\nManos Sailor's Clothes\nManos Cook's Clothes\nManos Alchemist's Clothes\nManos Fisher's Clothes\nManos Gatherer's Clothes\nManos Craftsman's Clothes\nCrio Fisher's Clothes\nSrulk Sailor's Clothes\nRobeau Hunter's Clothes\nGorgath Alchemist's Clothes\nRoroju Cook's Clothes\nIzaro Trainer's Clothes\nCarta Gatherer's Clothes\nCarta Craftsman's Clothes\nLoggia Fisher's Clothes\nLoggia Sailor's Clothes\nLoggia Hunter's Clothes\nLoggia Alchemist's Clothes\nLoggia Cook's Clothes\nLoggia Trainer's Clothes\nLoggia Gatherer's Clothes\nLoggia Craftsman's Clothes\nLoggia Fishing Chair\nCrio Fisher's Chair\nManos Fishing Chair\nLoggia Hunting Bag\nRobeau Hunting Bag\nManos Hunting Bag\nLoggia Ladle\nRoroju Ladle\nManos Ladle\nLoggia Flask\nGorgath Flask\nManos Flask\nLoggia Riding Crop\nIzaro Riding Crop\nManos Riding Crop\nLoggia Sailing Log\nSrulk Sailing Log\nManos Sailing Log\nManos Hoe\nManos Lumbering Axe\nManos Fluid Collector\nManos Tanning Knife\nManos Butcher Knife\nManos Pickaxe\nDostter Steel Hoe\nDostter Steel Lumbering Axe\nDostter Steel Fluid Collector\nDostter Steel Tanning Knife\nDostter Steel Butcher Knife\nDostter Steel Pickaxe\nLoggia Hoe\nLoggia Lumbering Axe\nLoggia Fluid Collector\nLoggia Tanning Knife\nLoggia Butcher Knife\nLoggia Pickaxe\nLightstone of Flora: Wildlife\nLightstone of Flora: Paradise\nLightstone of Flora: Forest\nLightstone of Flora: Patience\nLightstone of Flora: Track\nLightstone of Flora: Stir\nLightstone of Flora: Synthesis\nLightstone of Flora: Deft\nLightstone of Flora: Steed\nLightstone of Flora: Blue\nLightstone of Flora: Plains\nLightstone of Flora: Bite\nLightstone of Flora: Trap\nLightstone of Flora: Secret\nLightstone of Flora: Time\nLightstone of Flora: Tool\nLightstone of Flora: Gallop\nLightstone of Flora: Wagon\nLightstone of Flora: Harvest\nLightstone of Flora: Uncharted\nLightstone of Flora: Haggler\nPurified Lightstone of Flora\nPurified Lightstone\nIridescent Lightstone\nImperfect Lightstone of Flora\nMargahan's Artifact\nMargahan's Fragment", "DE": "Teil einer Klaue des Schwarzgeists\nKhans Herz: Arbeit\nHalskette von Laube\nOhrring von Laube\nRing von Laube\nGürtel von Laube\nHalskette von Gerano\nOhrring von Gerano\nRing von Gerano\nGürtel von Gerano\nHalskette: Manos\nOhrring: Manos\nRing: Manos\nGürtel: Manos\nHalskette: Prionne\nOhrring: Prionne\nRing: Prionne\nGürtel: Prionne\nAbrichterkleidung: Manos\nJägerkleidung: Manos\nSeefahrerkleidung: Manos\nKochkleidung: Manos\nAlchemistenkleidung: Manos\nFischerkleidung: Manos\nSammlerkleidung: Manos\nHandwerkerkleidung: Manos\nFischerkleidung von Crio\nSeefahrerkleidung von Srulk\nJägerkleidung von Robeau\nAlchemistenkleidung von Gorgath\nKochkleidung von Roroju\nAbrichterkleidung von Izauro\nSammlerkleidung von Carta\nHandwerkerkleidung von Carta\nFischerkleidung: Laube\nSeefahrerkleidung: Laube\nJägerkleidung: Laube\nAlchemistenkleidung: Laube\nKochkleidung: Laube\nAbrichterkleidung: Laube\nSammlerkleidung: Laube\nHandwerkerkleidung: Laube\nAngelstuhl: Laube\nAngelstuhl: Crio\nAngelstuhl: Manos\nJagdtasche: Laube\nJagdtasche: Robeau\nJagdtasche: Manos\nSchöpflöffel: Laube\nSchöpflöffel: Roroju\nSchöpflöffel: Manos\nKolben: Laube\nKolben: Gorgath\nKolben: Manos\nReitgerte von Laube\nReitgerte von Izauro\nReitgerte: Manos\nSegeltagebuch: Laube\nSegeltagebuch: Srulk\nSegeltagebuch: Manos\nHacke: Manos\nHolzfälleraxt: Manos\nFlüssigkeitssammler: Manos\nGerbermesser: Manos\nSchlachtermesser: Manos\nSpitzhacke: Manos\nStahlhacke: Dostter\nStahlholzfälleraxt: Dostter\nStahlflüssigkeitssammler: Dostter\nStahlgerbermesser: Dostter\nStahlschlachtermesser: Dostter\nStahlspitzhacke: Dostter\nHacke: Laube\nHolzfälleraxt: Laube\nFlüssigkeitssammler: Laube\nGerbermesser: Laube\nSchlachtermesser: Laube\nSpitzhacke: Laube\nLichtstein des Grases: Wildheit\nLichtstein des Grases: Paradies\nLichtstein des Grases: Wald\nLichtstein des Grases: Zeitenfluss\nLichtstein des Grases: Hatz\nLichtstein des Grases: Mischung\nLichtstein des Grases: Synthese\nLichtstein des Grases: Fertigkeit\nLichtstein des Grases: Ross\nLichtstein des Grases: Flut\nLichtstein des Grases: Weide\nLichtstein des Grases: Chance\nLichtstein des Grases: Falle\nLichtstein des Grases: Geheimrezept\nLichtstein des Grases: Zeit\nLichtstein des Grases: Werkzeug\nLichtstein des Grases: Geschwind\nLichtstein des Grases: Wagen\nLichtstein des Grases: Frucht\nLichtstein des Grases: Unbekannte Weiten\nLichtstein des Grases: Handelstüchtigkeit\nGereinigter Lichtstein des Grases\nGereinigter Lichtstein\nBunter Lichtstein\nUnvollkommener Lichtstein des Grases\nMargahans Relikt\nFragment von Margahan", "FR": "Morceau de griffe de l'Esprit occulte\nCœur de Khan : profession\nCollier de Loggia\nBoucle d'oreille de Loggia\nAnneau de Loggia\nCeinture de Loggia\nCollier de Geranoa\nBoucle d'oreille de Geranoa\nAnneau de Geranoa\nCeinture de Geranoa\nCollier de Manos\nBoucle d'oreille de Manos\nAnneau de Manos\nCeinture de Manos\nCollier Prioné\nBoucle d'oreille Prioné\nAnneau Prioné\nCeinture Prioné\nVêtements de dresseur de Manos\nVêtements de chasseur de Manos\nVêtements de navigateur de Manos\nVêtements de cuisinier de Manos\nVêtements d'alchimiste de Manos\nVêtements de pêcheur de Manos\nVêtements de récolte de Manos\nVêtements d'artisan de Manos\nVêtements de pêcheur de Crio\nVêtements de navigateur de Srulk\nVêtements de chasseur de Robeau\nVêtements d'alchimiste de Gorgath\nVêtements de cuisinier de Roroju\nHabits de dressage d'Izaro\nVêtements de récolte de Carta\nVêtements d'artisan de Carta\nVêtements de pêcheur de Loggia\nVêtements de navigateur de Loggia\nVêtements de chasseur de Loggia\nVêtements d'alchimiste de Loggia\nVêtements de cuisinier de Loggia\nVêtements de dresseur de Loggia\nVêtements de récolte de Loggia\nVêtements d'artisan de Loggia\nChaise de pêcheur de Loggia\nChaise de pêcheur de Crio\nChaise de pêcheur de Manos\nInventaire de chasse de Loggia\nInventaire de chasse de Robeau\nInventaire de chasse de Manos\nLouche de Loggia\nLouche de Roroju\nLouche de Manos\nFlasque de Loggia\nFlasque de Gorgath\nFlasque de Manos\nCravache d'équitation de Loggia\nCravache d'Izaro\nCravache d'équitation de Manos\nJournal de navigation de Loggia\nJournal de navigation de Srulk\nJournal de navigation de Manos\nHoue de Manos\nHache de bûcheron de Manos\nSeringue de Manos\nCouteau de tanneur de Manos\nCouteau à dépecer de Manos\nPioche de Manos\nHoue en acier de Dostter\nHache de bûcheron en acier de Dostter\nSeringue en acier de Dostter\nCouteau de tanneur en acier de Dostter\nCouteau à dépecer en acier de Dostter\nPioche en acier de Dostter\nHoue de Loggia\nHache de bûcheron de Loggia\nSeringue de Loggia\nCouteau de tanneur de Loggia\nCouteau à dépecer de Loggia\nPioche de Loggia\nPierre de lumière (verdure) : sauvage\nPierre de lumière (verdure) : paradis\nPierre de lumière (verdure) : forêt\nPierre de lumière (verdure) : patience\nPierre de lumière (verdure) : traque\nPierre de lumière (verdure) : assortiment\nPierre de lumière (verdure) : synthèse\nPierre de lumière (verdure) : don\nPierre de lumière (verdure) : bon cheval\nPierre de lumière (verdure) : grand bleu\nPierre de lumière (verdure) : prairie\nPierre de lumière (verdure) : opportunité\nPierre de lumière (verdure) : piège\nPierre de lumière (verdure) : secret\nPierre de lumière (verdure) : temps\nPierre de lumière (verdure) : outil\nPierre de lumière (verdure) : sprint\nPierre de lumière (verdure) : wagon\nPierre de lumière (verdure) : fruit\nPierre de lumière (verdure) : inconnu\nPierre de lumière (verdure) : habileté\nPierre de lumière purifiée (verdure)\nPierre de lumière purifiée\nPierre de lumière multicolore\nPierre de lumière imparfaite (verdure)\nArtefact de Margahan\nFragment de Margahan", "JP": "闇の精霊の爪の欠片\nカーンの心臓：生命\nロッジアのネックレス\nロッジアのイヤリング\nロッジアのリング\nロッジアのベルト\nゲラノージャのネックレス\nゲラノージャのイヤリング\nゲラノージャのリング\nゲラノージャのベルト\nマノスネックレス\nマノスイヤリング\nマノスリング\nマノスベルト\nプリオネネックレス\nプリオネイヤリング\nプリオネリング\nプリオネベルト\nマノストレーナーの服\nマノス狩人の服\nマノス航海士の服\nマノスシェフの服\nマノス錬金術師の服\nマノス釣り人の服\nマノス採集家の服\nマノス職人の服\nクリオ釣り人の服\nスロークの航海服\nロバウの狩猟服\nゴルガスの錬金服\nロロジュの料理服\nイザウロの調教服\nカルタ採集服\nカルタ職人の服\nロッジア釣り人の服\nロッジア航海士の服\nロッジア狩猟の服\nロッジア錬金術師の服\nロッジアシェフの服\nロッジア調教師の服\nロッジア採集家の服\nロッジア職人の服\nロッジアの釣り椅子\nクリオ釣り人の椅子\nマノス釣り椅子\nロッジアの狩猟リュック\nロバウの狩猟リュック\nマノス狩猟リュック\nロッジアのおたま\nロロジュのおたま\nマノスおたま\nロッジアのフラスコ\nゴルガスのフラスコ\nマノスフラスコ\nロッジア馬鞭\nイザウロ馬鞭\nマノス馬鞭\nロッジア航海日誌\nスローク航海日誌\nマノス航海日誌\nマノス鍬\nマノス伐採斧\nマノス樹液採取道具\nマノスなめし用ナイフ\nマノス屠殺用ナイフ\nマノスツルハシ\nドスターの鋼鉄鍬\nドスターの鋼鉄伐採斧\nドスターの鋼鉄樹液採取道具\nドスターの鋼鉄なめし用ナイフ\nドスターの鋼鉄屠殺用ナイフ\nドスターの鋼鉄ツルハシ\nロッジアの鍬\nロッジアの伐採斧\nロッジアの樹液採取道具\nロッジアのなめし用ナイフ\nロッジアの屠殺用ナイフ\nロッジアのツルハシ\n森の光明石：野生\n森の光明石：楽園\n森の光明石：林\n森の光明石：歳月\n森の光明石：追跡\n森の光明石：配合\n森の光明石：錬成\n森の光明石：才量\n森の光明石：名馬\n森の光明石：青\n森の光明石：草原\n森の光明石：機会\n森の光明石：罠\n森の光明石：秘法\n森の光明石：時間\n森の光明石：道具\n森の光明石：疾走\n森の光明石：馬車\n森の光明石：果実\n森の光明石：未知\n森の光明石：手腕\n浄化された森の光明石\n浄化された光明石\n五色の光明石\n不完全な森の光明石\nマガハンの遺物\nマガハンの破片"};
+var LANGS = ['KR','EN','DE','FR','JP'];
+var MON_EN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+var MON_DE=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+var MON_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+var WD_EN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+var WD_KR='일월화수목금토', WD_JP='日月火水木金土';
+
+function p2(n){return String(n).padStart(2,'0');}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function kst(s){return new Date(s+':00+09:00');}
+function parts(d,tz){
+  var p={};
+  new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'})
+    .formatToParts(d).forEach(function(x){p[x.type]=x.value;});
+  var o={y:+p.year,m:+p.month,d:+p.day,h:+p.hour,mi:p.minute};
+  o.wd=new Date(Date.UTC(o.y,o.m-1,o.d)).getUTCDay();
+  o.tz= tz==='Asia/Seoul'?'GMT+9': tz==='UTC'?'UTC': p.timeZoneName;
+  o.hm=p2(o.h)+':'+o.mi;
+  o.hm12=((o.h%12)||12)+':'+o.mi+' '+(o.h<12?'AM':'PM');
+  o.hFR=p2(o.h)+'h'+o.mi;
+  o.dFR=(o.d===1?'1er':o.d)+' '+MON_FR[o.m-1];
+  return o;
+}
+function lines(s){return s.split(/\r?\n/).map(function(l){return l.trim();}).filter(Boolean);}
+function table(items){
+  var rows=[];
+  for(var i=0;i<items.length;i+=5){
+    var c=items.slice(i,i+5).map(esc); while(c.length<5)c.push('&nbsp;');
+    rows.push('<tr>\n'+c.map(function(x){return '<td>'+x+'</td>';}).join('\n')+'\n</tr>');
+  }
+  return '<table class="tableLayoutNormal table_brown">\n<tbody>\n'+rows.join('\n')+'\n</tbody>\n</table>';
+}
+var SP='<p>&nbsp;</p>';
+
+function build(st){
+  var s=kst(st.start), e=kst(st.end), u=kst(st.upd), dur=st.dur;
+  var A=parts(s,'Asia/Seoul'), N=parts(s,'America/Los_Angeles'), E=parts(s,'UTC');
+  var eA=parts(e,'Asia/Seoul'), eU=parts(e,'UTC'), uA=parts(u,'Asia/Seoul'), uU=parts(u,'UTC');
+  var out={times:{A:A,N:N,E:E}};
+  var dKR=dur?' ~ 약 '+dur+'분 소요 예정':' ~', dEN=dur?' ~ (Approximately '+dur+' minutes)':' ~', dDE=dur?' – (Circa '+dur+' Minuten)':' –', dFR=dur?' (Durée estimée : '+dur+' minutes)':'', dJP=dur?' ～ (約'+dur+'分予定)':' ～';
+
+  // ---------- KR ----------
+  var kr1=[
+'<p xml:lang="KO-KR" data-maxwidthlimited="true"><span style="letter-spacing: 0px;">안녕하세요. </span><span style="color: #cd9a27;"><strong>검은사막</strong></span><span style="letter-spacing: 0px;">입니다.</span></p>',
+SP,
+'<p>'+A.y+'년 '+A.m+'월 '+A.d+'일, 통합 거래소 점검이 진행될 예정입니다.</p>',
+SP,
+'<p>점검이 진행되는 중에는 통합 거래소 이용이 일시적으로 중단됩니다.</p>',
+'<p>자세한 내용은 아래를 참고하시어 이용에 불편이 없으시기 바랍니다.</p>',
+SP,
+'<p><strong>점검 안내 </strong></p>',
+'<p><strong>&nbsp; &nbsp;- 점검 대상 : </strong>통합 거래소 및 웹 통합 거래소</p>',
+'<p><strong>&nbsp; &nbsp;- 점검 일시 : </strong></p>',
+'<p><strong>ASIA: </strong>'+A.y+'년 '+A.m+'월 '+A.d+'일 '+A.hm+' '+A.tz+dKR+'</p>',
+'<p><strong>NA: </strong>'+N.y+'년 '+N.m+'월 '+N.d+'일 '+N.hm+' '+N.tz+dKR+'</p>',
+'<p><strong>EU: </strong>'+E.y+'년 '+E.m+'월 '+E.d+'일 '+E.hm+' '+E.tz+dKR+'</p>',
+SP,
+'<p><strong>점검 영향 </strong></p>',
+'<p>&nbsp; &nbsp;- 게임 내 통합거래소 이용 불가</p>',
+'<p>&nbsp; &nbsp;- 웹 통합 거래소 이용 불가</p>',
+'<p>&nbsp; &nbsp;- 웹 창고 아이템 인게임으로 발송 불가</p>',
+SP,
+'<p><strong>점검 사유 </strong></p>',
+'<p>&nbsp; &nbsp;- 콘텐츠 업데이트 준비를 위한 통합거래소 임시 점검</p>',
+SP,
+'<p><strong>※ 주의 사항 </strong></p>',
+'<p>- 점검 직전에는 가급적 통합 거래소 이용을 자제해 주시기를 권장해 드립니다.</p>',
+'<p>- 점검 시간은 경우에 따라 변경, 연장 혹은 조기 종료될 수 있으며 이는 공지를 통해 안내해 드리겠습니다.</p>',
+'<p>- 점검 진행 중에는 게임 내 거래소 및 모바일 웹 통합 거래소 서비스 이용이 일시적으로 중단되며, 통합 거래소를 제외한 다른 콘텐츠는 정상적으로 이용하실 수 있습니다.</p>',
+SP,
+'<p>이용에 불편을 드려 대단히 죄송합니다.</p>',
+'<p>더욱 안정적인 서비스 제공을 위해 노력하겠습니다.</p>',
+SP,
+'<p>감사합니다.</p>'].join('\n');
+  var kr2=[
+'<div>안녕하세요.<strong style="font-weight: bold;"> <span style="color: #a77e2e;">검은사막</span></strong>입니다.</div>',
+'<div><br />'+eA.y+'년 '+eA.m+'월 '+eA.d+'일('+WD_KR[eA.wd]+') '+eA.hm+' GMT+9 통합 거래소 점검이 종료되었습니다.</div>',
+'<div><br />콘텐츠 업데이트 준비를 위한 통합 거래소 점검이 진행되었으며,<br />점검을 통해 판매 등록되어 있는 아래 아이템들이 통합 거래소 창고로 이동되었습니다.</div>',
+'<div>', table(st.items.KR), '</div>',
+'<p>※ 판매 등록 중이었던 아이템에 ‘그믐달 거래 우대권’ 효과가 적용되어 있을 경우, 그믐달 거래 우대권 효과를 적용할 수 있는 횟수가 1회 증가되었습니다.</p>',
+'<div>※ 통합거래소에서 판매 등록 중인 아이템 항목이 정상적으로 표시되지 않는 경우 재접속을 통해 정상적으로 확인하실 수 있습니다.</div>',
+'<div><br />감사합니다.</div>',
+SP,'<hr />',SP].join('\n');
+  out.KR={
+    title:A.m+'월 '+A.d+'일('+WD_KR[A.wd]+') 통합 거래소 점검 안내', done:'[완료] ',
+    sub:'최종 수정: '+uA.y+'/'+p2(uA.m)+'/'+p2(uA.d)+' '+uA.hm+' (GMT+9)', b1:kr1, top:kr2};
+
+  // ---------- EN ----------
+  function enD(p){return MON_EN[p.m-1]+' '+p.d+', '+p.y;}
+  var en1=[
+'<p>Greetings Adventurers, <br /><br /></p>',
+'<p>There will be a Central Market maintenance to be carried out on the date listed below. During the maintenance period, you will be unable to access the Central Market through the in-game function and the Black Desert+ app. <br /><br />Please read on for more information. <br /><br /></p>',
+'<p><strong>Maintenance Period</strong></p>',
+'<p>&nbsp; &nbsp;- Maintenance Target: Central Market and Web Central Market</p>',
+'<p>&nbsp; &nbsp;- Period:</p>',
+'<p><strong>NA: </strong>'+enD(N)+' '+N.hm12+' ('+N.tz+')'+dEN+'<br /><strong>EU:</strong> '+enD(E)+' '+E.hm12+' ('+E.tz+')'+dEN+'<br /><strong>Asia: </strong>'+enD(A)+' '+A.hm12+' ('+A.tz+')'+dEN+'</p>',
+SP,
+'<p><strong>Maintenance Effects</strong></p>',
+'<p>&nbsp; &nbsp;- Central Market will be unavailable</p>',
+'<p>&nbsp; &nbsp;- Web Central Market (Black Desert+) will be unavailable.</p>',
+'<p>&nbsp; &nbsp;- Unable to send items to Central Market</p>',
+SP,
+'<p><strong>Reason for Maintenance</strong></p>',
+'<p>&nbsp; &nbsp;- Temporary maintenance for the Central Market to prepare for future content updates.</p>',
+SP,
+'<p><strong>※ Notes</strong></p>',
+'<p>- We recommend refraining from using the Central Market right before the maintenance.</p>',
+'<p>- The maintenance period may be changed, extended, or finish early, and will inform you through the notice.</p>',
+'<p>- During the maintenance, only the Central Market and the Web Central Market will be affected. Other content will still be available as normal.</p>',
+SP,
+'<p>We apologize for any inconvenience caused due to this maintenance.</p>',
+'<p>Thank You</p>'].join('\n');
+  var en2=[
+'<div>Greetings, Adventurers,</div>',
+'<div>The Central Market maintenance has been completed as of '+WD_EN[eU.wd]+', '+enD(eU)+' '+eU.hm+' (UTC)</div>',
+'<div>This maintenance was conducted in preparation for a future content update. The following items that were listed on the Central Market have been moved to the warehouse:</div>',
+'<div>', table(st.items.EN), '</div>',
+'<div>* If the items that were listed for sale had the Old Moon Trade Pass effect applied, the number of times the effect can be applied has increased by 1.<br />* If any items in the registration queue of the Central Market are displayed abnormally, please restart the game.<br />&nbsp;<br />Thank you.</div>',
+SP,'<hr />',SP].join('\n');
+  out.EN={
+    title:E.m+'/'+E.d+' Central Market Maintenance', done:'[Completed] ',
+    sub:'(Last Updated: '+p2(uU.m)+'/'+p2(uU.d)+'/'+uU.y+' '+uU.hm+' UTC)', b1:en1, top:en2};
+
+  // ---------- DE ----------
+  function deD(p){return p.d+'. '+MON_DE[p.m-1]+' '+p.y;}
+  var de1=[
+'<p>Werter Abenteurer,</p>',
+SP,
+'<p>wir bedauern Euch mitteilen zu müssen, dass wir für kurze Zeit den Zentralmarkt warten müssen. Während der folgenden Zeiten wird der Zentralmarkt nicht verfügbar sein.</p>',
+SP,
+'<p><strong>■ Betroffene Dienste: </strong>kein Zugriff auf den Zentralmarkt und Web-Zentralmarkt möglich sowie Sendung der Objekte im Web-Lager ins in-game-Postfach nicht möglich.</p>',
+SP,
+'<p><strong>■ Zeitraum: </strong></p>',
+'<p><strong>EU: </strong>'+deD(E)+', '+E.hm+' Uhr ('+E.tz+')'+dDE+'</p>',
+'<p><strong>NA: </strong>'+deD(N)+', '+N.hm+' Uhr ('+N.tz+')'+dDE+'</p>',
+'<p><strong>ASIEN:</strong> '+deD(A)+', '+A.hm+' Uhr ('+A.tz+')'+dDE+'<br /><br /></p>',
+'<p><strong>■ Grund für die Wartung: </strong>Vorbereitung aufs Inhaltsupdate</p>',
+SP,SP,
+'<p><strong>Hinweise</strong></p>',
+'<p>– Wir raten von einer Verwendung des Zentralmarktes direkt vor der Wartung ab.</p>',
+'<p>– Alle anderen Dienste können auch während der Wartung verwendet werden.</p>',
+'<p>– Der Zeitraum kann unter Umständen verlängert oder verkürzt werden. Änderungen werden von uns bekannt gegeben.</p>',
+SP,
+'<p>Wir bedanken uns bei Euch für Euer Verständnis und werden auch weiterhin unser Bestes geben, um Euch einen optimalen Spieleservice zu bieten.</p>',
+SP,
+'<p>Mit freundlichen Grüßen</p>',
+'<p>Euer „Black Desert Konsole”-Team</p>'].join('\n');
+  var de2=[
+'<div>Seid gegrüßt Abenteurer,<br />Die Wartung des Zentralmarkts wurde am '+deD(eU)+' um '+eU.hm+' Uhr (UTC) abgeschlossen.<br />&nbsp;<br />Diese Wartung wurde als Vorbereitung auf ein kommendes Update durchgeführt. Daher wurden die folgenden Gegenstände, welche auf dem Zentralmarkt angeboten wurden, in Euer Lagerhaus geschickt.</div>',
+'<div>', table(st.items.DE), '</div>',
+'<div>* Falls bei den zum Verkauf stehenden Gegenständen der Effekt des "Altmond-Handelsscheins" angewendet wurde, so wurde die Anzahl der möglichen Anwendungen um 1 erhöht.<br />* Wenn die Liste der Gegenstände, welche zum Verkauf auf dem Zentralmarkt registriert wurden, abnormal angezeigt wird, könnt Ihr sie erneut überprüfen, wenn Ihr Euch wieder einloggt.</div>',
+'<div>Vielen Dank für Euer Verständnis.</div>',
+SP,'<hr />',SP].join('\n');
+  out.DE={
+    title:'Außerplanmäßige Wartung des Zentralmarktes am '+E.d+'. '+MON_DE[E.m-1], done:'[Beendet] ',
+    sub:'(Aktualisiert: '+p2(uU.d)+'.'+p2(uU.m)+'.'+uU.y+' '+uU.hm+' UTC)', b1:de1, top:de2};
+
+  // ---------- FR ----------
+  var fr1=[
+'<p>Chers aventuriers,<br /><br /></p>',
+'<p>Une maintenance ponctuelle est prévue pour le Marché commun le '+E.dFR+' '+E.y+'. L’utilisation de ce dernier sera impossible durant toute la durée de cette dernière.</p>',
+SP,
+'<p>De plus amples informations sont disponibles ci-dessous.</p>',
+SP,
+'<p><strong>■ Raison de la maintenance :</strong></p>',
+'<p>Préparations en vue d’une mise à jour de contenu</p>',
+SP,
+'<p><strong>■ Date de début et durée estimée de la maintenance :</strong></p>',
+'<p>Europe : le '+E.dFR+' '+E.y+' à partir de '+E.hFR+' ('+E.tz+')'+dFR+'<br />Amérique du Nord : le '+N.dFR+' '+N.y+' à partir de '+N.hFR+' ('+N.tz+')'+dFR+'</p>',
+'<p>Asie : le '+A.dFR+' '+A.y+' à partir de '+A.hFR+' ('+A.tz+')'+dFR+'</p>',
+SP,
+'<p><strong>■ Service concerné :</strong></p>',
+'<p>Marché commun en jeu et via Black Desert+</p>',
+SP,
+'<p><strong>■ Conséquence de la maintenance :</strong></p>',
+'<p>Impossibilité de se connecter au Marché commun, que ce soit en jeu et via l’application Black Desert+.</p>',
+SP,
+'<p><strong>Informations supplémentaires :</strong></p>',
+'<ul>',
+'<li>Il vous est recommandé de ne pas utiliser le Marché commun dans les minutes qui précédent le début de cette maintenance.</li>',
+'<li>Tout possible changement concernant cette maintenance (date, durée etc.) sera annoncé via cette page, qui serait alors mise à jour.</li>',
+'<li>Seul le Marché commun (en jeu et via Black Desert+) sera affecté par cette maintenance.</li>',
+'</ul>'].join('\n');
+  var fr2=[
+'<div>Salutations aventuriers,<br />La maintenance du Marché commun a pris fin le '+eU.dFR+' '+eU.y+' à '+eU.hFR+' (UTC).</div>',
+'<div>La maintenance a été effectuée en préparation des contenus qui seront révélés ultérieurement, et certains objets qui étaient inscrits en vente sur le marché commun ont été déplacés vers l\'entrepôt du marché commun de leur propriétaire respectif.</div>',
+table(st.items.FR),
+'<div>* Si les objets mis en vente ont bénéficié de l\'effet du « Permis commercial de la Vieille lune », le nombre de fois où l\'effet peut être appliqué est augmenté de 1.<br />* Si la liste des objets inscrits sur le marché commun s\'affiche incorrectement, vous pourrez la consulter normalement en vous reconnectant.<br />&nbsp;<br />Merci de votre compréhension.</div>',
+SP,'<hr />',SP].join('\n');
+  out.FR={
+    title:'Maintenance ponctuelle du Marché commun '+E.dFR, done:'[Terminé] ',
+    sub:'(MàJ le '+p2(uU.d)+'/'+p2(uU.m)+'/'+uU.y+' à '+uU.hFR+' UTC)', b1:fr1, top:fr2};
+
+  // ---------- JP ----------
+  function jpD(p){return p.y+'年'+p.m+'月'+p.d+'日';}
+  var jp1=[
+'<p>平素より黒い砂漠をお楽しみいただき、誠にありがとうございます。</p>',
+'<p><span style="color: #384bab;"><strong>「黒い砂漠Consoleチーム」</strong></span>です。</p>',
+SP,
+'<p>'+jpD(A)+'、統合取引所のメンテナンスを実施いたします。</p>',
+SP,
+'<p>メンテナンス中は統合取引所をご利用いただけません。</p>',
+'<p>詳細は下記をご覧ください。</p>',
+SP,
+'<p><strong>メンテナンスのご案内</strong></p>',
+'<p><strong>&nbsp; &nbsp;- メンテナンス対象 : </strong>統合取引所およびウェブ統合取引所</p>',
+'<p><strong>&nbsp; &nbsp;- メンテナンス日時 :<br /></strong>ASIA: '+jpD(A)+' '+A.hm+' '+A.tz+dJP+'<br />NA: '+jpD(N)+' '+N.hm+' '+N.tz+dJP+'</p>',
+'<p>EU: '+jpD(E)+' '+E.hm+' '+E.tz+dJP+'</p>',
+SP,
+'<p><strong>メンテナンスによる影響</strong></p>',
+'<p>※ ゲーム内で、統合取引所をご利用いただけません。</p>',
+'<p>※ モバイルアプリの統合取引所をご利用いただけません。</p>',
+'<p>※ ウェブ倉庫のアイテムをゲーム内に発送できません。</p>',
+'<p><strong>メンテナンスの理由</strong></p>',
+'<p>&nbsp; &nbsp;- 今後アップデートされる予定のコンテンツに備えるため臨時メンテナンスを実施</p>',
+SP,
+'<p><strong>※ 注意事項</strong></p>',
+'<p>- メンテナンス直前には、なるべく統合取引所のご使用をご遠慮下さい。</p>',
+'<p>- メンテナンス時間は場合により変更、延長、または早期終了する場合がございます。この場合、当ページにてご案内いたします。</p>',
+'<p>- ゲーム内統合取引所およびモバイルアプリの統合取引所以外は、正常にご利用いただけます。</p>'].join('\n');
+  var jp2=[
+'<div>いつも「黒い砂漠」をご利用いただき、誠にありがとうございます。<br />Pearl Abyss「黒い砂漠」サービスチームです。</div>',
+'<div>'+jpD(eA)+'('+WD_JP[eA.wd]+') '+eA.hm+' GMT+9 に、統合取引所のメンテナンスが終了いたしました。<br />今後のコンテンツアップデートのための統合取引所メンテナンスが行われ、<br />メンテナンスを通じて、以下のアイテムの取引所の購入待機登録を取り消し、<br />また取引所に販売登録されている場合は統合取引所倉庫に移動しました。</div>',
+'<div>', table(st.items.JP), '</div>',
+'<div>※ 販売登録中だったアイテムに「終末の月取引優待券」の効果が適用されていた場合、終末の月取引優待券効果を適用できる回数が1回増加しました。<br />※ 統合取引所で販売登録中のアイテムの項目が正常に表示されない場合は、一度キャラクター選択画面に移動するなどローディング画面を挟むことにより正常にご確認いただけるようになります。<br />&nbsp;<br />現在は正常に統合取引所をご利用いただけます。<br />メンテナンスにご協力いただき、ありがとうございました。</div>',
+SP,'<hr />',SP].join('\n');
+  out.JP={
+    title:A.m+'月'+A.d+'日 統合取引所メンテナンス実施のお知らせ', done:'[終了] ',
+    sub:'(追記: '+uA.y+'/'+p2(uA.m)+'/'+p2(uA.d)+' '+uA.hm+' GMT+9)', b1:jp1, top:jp2};
+  return out;
+}
+
+if (typeof document!=='undefined') (function(){
+  var $=function(id){return document.getElementById(id);};
+  var KEY='cm-notice-v1';
+  var ui={stage:'1',lang:'KR'};
+  function def(){
+    var d=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+    return {start:d+'T17:40',dur:30,end:d+'T18:00',upd:d+'T18:10',items:DEFAULT_ITEMS};
+  }
+  var saved=null; try{saved=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+  var init=saved&&saved.start?saved:def();
+  $('start').value=init.start; $('dur').value=init.dur||''; $('end').value=init.end; $('upd').value=init.upd;
+  LANGS.forEach(function(l){$('it-'+l).value=(init.items&&init.items[l])||'';});
+  if(saved&&saved.ui) ui=saved.ui;
+  $('updnow').checked=ui.now!==false;
+
+  function nowKST(){return new Date(Date.now()+9*3600e3).toISOString().slice(0,16);}
+  function state(){
+    var auto=$('updnow').checked; $('upd').disabled=auto; if(auto)$('upd').value=nowKST();
+    var it={},raw={};
+    LANGS.forEach(function(l){raw[l]=$('it-'+l).value; it[l]=lines(raw[l]);});
+    return {start:$('start').value,dur:parseInt($('dur').value,10)||0,end:$('end').value,upd:$('upd').value,items:it,raw:raw};
+  }
+  function render(){
+    var st=state();
+    if(!st.start||!st.end||!st.upd) return;
+    ui.now=$('updnow').checked;
+    var o=build(st), L=o[ui.lang], two=ui.stage==='2';
+    $('o-title').value=(two?L.done:'')+L.title;
+    $('subwrap').style.display=two?'':'none';
+    $('o-sub').value=L.sub;
+    var body=two?L.top+'\n'+L.b1:L.b1;
+    $('o-body').value=body;
+    $('preview').innerHTML=body;
+    var t=o.times, dst=t.N.tz==='PDT';
+    $('times').innerHTML=
+      '<div class="time"><b>ASIA</b><span>'+t.A.m+'/'+t.A.d+' '+t.A.hm+' GMT+9</span></div>'+
+      '<div class="time"><b>NA · '+(dst?'서머타임 적용':'서머타임 아님')+'</b><span>'+t.N.m+'/'+t.N.d+' '+t.N.hm+' '+t.N.tz+'</span></div>'+
+      '<div class="time"><b>EU</b><span>'+t.E.m+'/'+t.E.d+' '+t.E.hm+' UTC</span></div>';
+    var n=LANGS.map(function(l){return st.items[l].length;});
+    var same=n.every(function(x){return x===n[0];});
+    $('counts').innerHTML=LANGS.map(function(l,i){return '<span class="pill'+(same&&n[i]>0?'':' warn')+'">'+l+' '+n[i]+'개</span>';}).join('')+
+      (same?'':'<span class="pill warn">언어별 개수가 다릅니다</span>');
+    document.querySelectorAll('#stage button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.v===ui.stage);});
+    document.querySelectorAll('#lang button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.v===ui.lang);});
+    try{localStorage.setItem(KEY,JSON.stringify({start:st.start,dur:st.dur,end:st.end,upd:st.upd,items:st.raw,ui:ui}));}catch(e){}
+  }
+  document.querySelectorAll('input,textarea').forEach(function(el){if(!el.readOnly)el.addEventListener('input',render);});
+  $('stage').addEventListener('click',function(e){var b=e.target.closest('button');if(b){ui.stage=b.dataset.v;render();}});
+  $('lang').addEventListener('click',function(e){var b=e.target.closest('button');if(b){ui.lang=b.dataset.v;render();}});
+  document.querySelectorAll('[data-copy]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var el=$(btn.dataset.copy), label=btn.textContent;
+      function ok(){btn.textContent='복사됨';btn.classList.add('done');setTimeout(function(){btn.textContent=label;btn.classList.remove('done');},1200);}
+      function fb(){el.select();try{document.execCommand('copy');ok();}catch(e){btn.textContent='직접 선택해 복사하세요';}}
+      try{navigator.clipboard.writeText(el.value).then(ok,fb);}catch(e){fb();}
+    });
+  });
+  setInterval(function(){if($('updnow').checked&&$('upd').value!==nowKST())render();},10000);
+  render();
+})();
+</script>
+</body>
+</html>
