@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Word 일본어 치환기</title>
+<meta name="claude:search" content="한국어 Word 파일(.docx)의 서식은 그대로 두고, 일본어 번역 텍스트를 문단 순서대로 바꿔 넣어 일본어 Word 파일을 만드는 도구. Word와 텍스트를 올리면 한국어·일본어 대응표가 나오고, 줄을 밀거나 합쳐 정렬을 맞춘 뒤 .docx로 내려받는다. 번역 치환, 로컬라이즈 문서 변환기.">
+<style>
+/* VOICE  calm work tool, plain and exact, like a translator's checking sheet
+   IDEA   a bilingual proof sheet: source on the left, translation on the right, rule lines between
+   PICTURE the alignment table itself, large, under a modest title
+   COLOUR stone ground, white sheets, black ink, one brick accent for mismatches and the main action
+   TYPE   system Korean/Japanese gothic, four sizes; LAYOUT inputs in a row, sticky status bar, table full width */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#141210,#eeebe6);--mute:light-dark(#6b655e,#a39d95);--line:light-dark(#d6d1ca,#3a3631);--brick:light-dark(#c8371e,#ee6a50);--warn:light-dark(#fbe9e4,#3d201a);--ok:light-dark(#2f6b3a,#7fc78b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Hiragino Sans","Yu Gothic","Noto Sans CJK KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-within{outline:3px solid var(--brick);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.band{padding-bottom:12px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 10px;text-wrap:balance;letter-spacing:-.01em}
+.lede{margin:0;max-width:68ch;color:var(--mute)}
+.lede b{color:var(--ink);font-weight:600}
+</style>
+<header class="band"><div class="wrap">
+  <h1>Word 일본어 치환기</h1>
+  <p class="lede">한국어 Word 파일의 <b>서식·표·이미지는 그대로</b> 두고, 일본어 텍스트를 순서대로 바꿔 넣어 일본어 .docx를 만듭니다. 파일은 이 브라우저 안에서만 처리되고 어디에도 올라가지 않아요.</p>
+</div></header>
+
+<style>
+.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.card h2{font-size:17px;margin:0;display:flex;gap:10px;align-items:baseline}
+.card h2 span{font-size:13px;color:var(--mute);font-weight:400}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer;display:block;min-height:96px;display:grid;place-items:center;transition:border-color .15s,background .15s}
+.drop.over{border-color:var(--brick);background:var(--warn)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop strong{display:block;font-size:16px;overflow-wrap:anywhere}
+.drop small{color:var(--mute);font-size:13px}
+#paste{width:100%;min-height:96px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:transparent;font-size:16px;resize:vertical}
+.opts{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:16px;font-size:15px}
+.opts label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.opts input[type=checkbox]{width:20px;height:20px;accent-color:var(--brick)}
+.opts select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:0 10px}
+.tip{font-size:13px;color:var(--mute);margin:0}
+</style>
+<section class="band" style="padding-top:8px"><div class="wrap">
+  <div class="inputs">
+    <div class="card">
+      <h2>1 · 한국어 Word <span>.docx</span></h2>
+      <label class="drop" id="dropDoc"><input type="file" id="fDoc" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><div><strong id="docName">Word 파일을 끌어다 놓거나 눌러서 선택</strong><small id="docInfo">.doc(구버전)은 Word에서 .docx로 저장한 뒤 올려주세요</small></div></label>
+    </div>
+    <div class="card">
+      <h2>2 · 일본어 텍스트 <span>.txt 또는 붙여넣기</span></h2>
+      <label class="drop" id="dropTxt" style="min-height:56px;padding:10px"><input type="file" id="fTxt" accept=".txt,.text,.md,.csv,.tsv,text/plain"><div><strong id="txtName" style="font-size:15px">텍스트 파일 선택 (UTF-8 · Shift-JIS 자동 인식)</strong></div></label>
+      <textarea id="paste" placeholder="또는 여기에 일본어를 붙여넣으세요. 한 줄 = 한 칸" spellcheck="false"></textarea>
+    </div>
+  </div>
+  <div class="opts">
+    <label>일본어 글꼴 <select id="font"><option value="">원본 글꼴 유지</option><option>Yu Gothic</option><option>Meiryo</option><option>MS Gothic</option><option>Yu Mincho</option><option>MS Mincho</option></select></label>
+    <label><input type="checkbox" id="keep" checked> 번역이 빈 칸은 한국어 그대로 두기</label>
+    <label><input type="checkbox" id="extra"> 머리글·바닥글·각주도 바꾸기 <span class="tip">(표 맨 끝에 붙어요)</span></label>
+  </div>
+</div></section>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--bg)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px max(5vw,16px)}
+.bar .stat{flex:1 1 280px;font-size:15px;line-height:1.35}
+.bar .stat b{font-size:17px}
+.bar .stat .bad{color:#ff9a85}.bar .stat .good{color:#9fe0a9}
+.bar button{background:transparent;color:inherit;border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+.bar button:disabled{opacity:.4;cursor:default}
+.bar #go{background:var(--brick);border-color:var(--brick);color:#fff;font-weight:700;padding:0 22px}
+#msg{flex-basis:100%;font-size:14px;margin:0;min-height:0}
+#msg:empty{display:none}
+</style>
+<div class="bar" role="region" aria-label="상태"><div class="wrap">
+  <div class="stat" id="stat" aria-live="polite">Word와 일본어를 올려주세요</div>
+  <button id="jump" type="button" hidden>다음 확인할 줄 ↓</button>
+  <button id="undo" type="button" disabled>되돌리기</button>
+  <button id="go" type="button" disabled>일본어 Word 만들기</button>
+  <p id="msg" role="status"></p>
+</div></div>
+
+<style>
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sample{font-size:13px;color:var(--mute);margin:0 0 10px}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;font-weight:600;color:var(--mute);text-align:left;padding:10px 12px;border-bottom:2px solid var(--ink)}
+td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{width:3.5em;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums;padding-top:12px;font-size:14px}
+td.ko{width:42%;padding-top:11px;overflow-wrap:anywhere;white-space:pre-wrap}
+td.ko i{font-style:normal;font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:6px;color:var(--mute)}
+td.ja textarea{width:100%;border:1px solid transparent;border-radius:6px;padding:4px 8px;background:transparent;font-size:16px;line-height:1.55;resize:vertical;field-sizing:content;min-height:36px}
+td.ja textarea:hover{border-color:var(--line)}
+td.ops{width:1%;white-space:nowrap;padding:6px 8px}
+td.ops button{min-height:36px;min-width:44px;padding:0 8px;font-size:13px;border-color:transparent;background:transparent;color:var(--mute)}
+td.ops button:hover{border-color:var(--line);color:var(--ink)}
+tr.miss td.ja textarea{background:var(--warn)}
+tr.warn td.n,tr.miss td.n{color:var(--brick);font-weight:700}
+.flag{display:inline-block;font-size:12px;color:var(--brick);margin:2px 0 0 8px}
+tr.extra td{background:var(--warn)}
+.empty{padding:40px 16px;text-align:center;color:var(--mute)}
+@media(max-width:700px){
+  thead{display:none}tr{display:grid;grid-template-columns:2.5em minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--line)}
+  td{border:0;padding:2px 8px}td.n{grid-row:span 3;padding-top:4px}td.ko{width:auto;padding-top:2px;font-size:15px;color:var(--mute)}td.ops{display:flex;gap:4px;padding-top:4px}td.ops button{white-space:nowrap}
+}
+</style>
+<main class="band" style="padding-top:20px"><div class="wrap">
+  <p class="sample" id="sampleNote">지금 보이는 건 예시 문서예요. 내 Word 파일을 올리면 바뀝니다. 예시로도 끝까지 만들어볼 수 있어요.</p>
+  <div class="sheet"><table>
+    <thead><tr><th>#</th><th>한국어 (Word 원문)</th><th>일본어 (들어갈 내용 · 바로 고칠 수 있어요)</th><th><span class="tip">줄 맞추기</span></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="4" class="empty">불러오는 중…</td></tr></tbody>
+  </table></div>
+</div></main>
+
+<style>
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 32px;margin:0;padding:0;list-style:none;font-size:15px}
+.rules li{border-top:1px solid var(--ink);padding-top:10px}
+.rules b{display:block;margin-bottom:2px}
+h2.h{font-size:20px;margin:0 0 14px}
+</style>
+<section class="band" style="padding-top:8px"><div class="wrap">
+  <h2 class="h">칸이 나뉘는 규칙</h2>
+  <ul class="rules">
+    <li><b>한 칸 = Word의 문단·줄바꿈·탭 한 조각</b>표는 셀마다 한 칸, Shift+Enter 줄바꿈과 탭도 칸을 나눠요. 일본어 텍스트도 줄바꿈·탭으로 나눠 같은 순서로 넣어요.</li>
+    <li><b>빈 줄은 양쪽 다 건너뜀</b>Word의 빈 문단과 텍스트의 빈 줄은 짝을 맞출 때 세지 않아요. 문서의 빈 줄 자체는 그대로 남아요.</li>
+    <li><b>서식은 그 칸의 첫 글자 서식</b>한 문단 안에서 굵게·색이 섞여 있으면 첫 서식으로 통일돼요. 단 “[점검 시간] …”, “보상: …”처럼 구분 기호 앞 라벨만 다른 서식이면 기호 개수가 같을 때 라벨 서식을 살려요.</li>
+    <li><b>어긋나면 표에서 바로잡기</b>숫자가 다른 줄은 빨간 번호로 표시돼요. ‘빈칸’은 일본어를 한 줄 아래로 밀고, ‘삭제’는 위로 당기고, ‘합치기’는 다음 줄을 붙여요.</li>
+  </ul>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const MC='http://schemas.openxmlformats.org/markup-compatibility/2006';
+const XNS='http://www.w3.org/XML/1998/namespace';
+const XML_HEAD='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
+const SKIP=new Set(['p','txbxContent','del','pPr','rPr','moveFrom']);
+
+function txt(el){let s='';for(let c=el.firstChild;c;c=c.nextSibling)if(c.nodeType===3||c.nodeType===4)s+=c.data;return s}
+function setTxt(el,s){while(el.firstChild)el.removeChild(el.firstChild);el.appendChild(el.ownerDocument.createTextNode(s));el.setAttributeNS(XNS,'xml:space','preserve')}
+
+function paras(node,out){
+  for(let c=node.firstChild;c;c=c.nextSibling){
+    if(c.nodeType!==1)continue;
+    if(c.namespaceURI===MC&&c.localName==='Fallback')continue;
+    if(c.namespaceURI===W&&c.localName==='p')out.push(c);
+    paras(c,out);
+  }
+  return out;
+}
+function tokens(p){
+  const out=[];
+  (function rec(n){
+    for(let c=n.firstChild;c;c=c.nextSibling){
+      if(c.nodeType!==1)continue;
+      const ns=c.namespaceURI,ln=c.localName;
+      if(ns===MC&&ln==='Fallback')continue;
+      if(ns===W){
+        if(SKIP.has(ln))continue;
+        if(ln==='t'){out.push({k:'t',el:c});continue}
+        if(ln==='tab'&&c.parentNode.localName==='r'){out.push({k:'sep',el:c});continue}
+        if(ln==='cr'){out.push({k:'sep',el:c});continue}
+        if(ln==='br'){out.push({k:'sep',el:c});continue}
+      }
+      rec(c);
+    }
+  })(p);
+  return out;
+}
+function segments(p){
+  const segs=[];let cur={ts:[],text:''};
+  for(const t of tokens(p)){
+    if(t.k==='t'){cur.ts.push(t.el);cur.text+=txt(t.el)}
+    else{segs.push(cur);cur={ts:[],text:''}}
+  }
+  segs.push(cur);return segs;
+}
+/* rows: every non-blank piece of text, in reading order, split at paragraph, line break and tab */
+function collectRows(parts){
+  const rows=[];
+  for(const part of parts)for(const p of paras(part.doc,[]))for(const s of segments(p))
+    if(s.ts.length&&s.text.trim())rows.push({seg:s,ko:s.text.trim(),part:part.label});
+  return rows;
+}
+/* keeps label formatting: "[신규] 내용" or "점검 시간: ..." where the label run is styled differently.
+   Split points are matched by delimiter count; otherwise everything goes into the first run. */
+const DEL='[:：)）\\]］】》>」』]';
+const cnt=s=>(s.match(new RegExp(DEL,'g'))||[]).length;
+function plan(kt,ja){
+  const one=[{i:0,s:ja}];
+  if(kt.length<2||/[\t\n]/.test(ja))return one;
+  const jpos=[],re=new RegExp(DEL,'g');let m;while((m=re.exec(ja)))jpos.push(m.index+1);
+  if(!jpos.length||cnt(kt.join(''))!==jpos.length)return one;
+  const out=[];let acc='',start=0,from=0;
+  for(let k=0;k<kt.length-1;k++){
+    acc+=kt[k];
+    if(new RegExp(DEL+'\\s*$').test(acc)&&kt.slice(k+1).join('').trim()&&cnt(acc)){
+      const cut=jpos[cnt(acc)-1];
+      if(cut>start){out.push({i:from,s:ja.slice(start,cut)});start=cut;from=k+1}
+    }
+  }
+  out.push({i:from,s:ja.slice(start)});
+  return out;
+}
+function applySeg(seg,ja){
+  const ts=seg.ts,doc=ts[0].ownerDocument,pl=plan(ts.map(txt),ja),keep=new Set(pl.map(x=>x.i));
+  ts.forEach((t,i)=>{if(!keep.has(i))t.parentNode.removeChild(t)});
+  if(pl.length>1){pl.forEach(x=>setTxt(ts[x.i],x.s));return}
+  const first=ts[0],bits=ja.split(/(\t|\n)/);
+  setTxt(first,bits[0]);
+  let after=first;
+  for(let i=1;i<bits.length;i++){
+    const s=bits[i];let el;
+    if(s==='\t')el=doc.createElementNS(W,'w:tab');
+    else if(s==='\n')el=doc.createElementNS(W,'w:br');
+    else{if(!s)continue;el=doc.createElementNS(W,'w:t');setTxt(el,s)}
+    after.parentNode.insertBefore(el,after.nextSibling);after=el;
+  }
+}
+function parseJa(text){
+  return text.replace(/^\uFEFF/,'').replace(/\r\n?|\v|\u2028|\u2029/g,'\n').split('\n')
+    .flatMap(l=>l.split('\t')).map(s=>s.replace(/\s+$/,'')).filter(s=>s.trim());
+}
+function byTag(doc,name){const l=doc.getElementsByTagNameNS(W,name),a=[];for(let i=0;i<l.length;i++)a.push(l[i]);return a}
+function setJapanese(doc,font){
+  for(const l of byTag(doc,'lang'))if(l.getAttributeNS(W,'eastAsia'))l.setAttributeNS(W,'w:eastAsia','ja-JP');
+  if(font)for(const f of byTag(doc,'rFonts')){f.setAttributeNS(W,'w:eastAsia',font);f.removeAttributeNS(W,'eastAsiaTheme')}
+}
+const RPR_AFTER_LANG=new Set(['eastAsianLayout','specVanish','oMath']);
+function child(el,name){for(let c=el.firstChild;c;c=c.nextSibling)if(c.nodeType===1&&c.namespaceURI===W&&c.localName===name)return c;return null}
+function ensure(parent,name,place){
+  let c=child(parent,name);if(c)return c;
+  c=parent.ownerDocument.createElementNS(W,'w:'+name);
+  let ref=null;
+  if(place==='first'){ref=parent.firstChild;const rs=child(parent,'rStyle');if(rs)ref=rs.nextSibling}
+  else if(place==='lang'){for(let x=parent.firstChild;x;x=x.nextSibling)if(x.nodeType===1&&RPR_AFTER_LANG.has(x.localName)){ref=x;break}}
+  parent.insertBefore(c,ref);return c;
+}
+function fixStyles(doc,font){
+  setJapanese(doc,font);
+  const root=doc.documentElement;
+  const dd=ensure(root,'docDefaults','first');
+  const rd=ensure(dd,'rPrDefault','first');
+  const rpr=ensure(rd,'rPr','first');
+  ensure(rpr,'lang','lang').setAttributeNS(W,'w:eastAsia','ja-JP');
+  if(font){const f=ensure(rpr,'rFonts','first');f.setAttributeNS(W,'w:eastAsia',font);f.removeAttributeNS(W,'eastAsiaTheme')}
+}
+function partPaths(zip,extra){
+  const names=Object.keys(zip.files);
+  const list=['word/document.xml'];
+  if(extra){
+    const pick=re=>names.filter(n=>re.test(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    list.push(...pick(/^word\/header\d*\.xml$/),...pick(/^word\/footer\d*\.xml$/),...pick(/^word\/(footnotes|endnotes)\.xml$/));
+  }
+  return list.filter(n=>zip.file(n));
+}
+const LABEL=n=>/header/.test(n)?'머리글':/footer/.test(n)?'바닥글':/footnotes|endnotes/.test(n)?'각주':'본문';
+async function loadParts(zip,extra){
+  const out=[];
+  for(const path of partPaths(zip,extra)){
+    const xml=await zip.file(path).async('string');
+    const doc=new DOMParser().parseFromString(xml,'application/xml');
+    if(doc.getElementsByTagName('parsererror').length)throw new Error(path+' 을(를) 읽지 못했어요');
+    out.push({path,doc,label:LABEL(path)});
+  }
+  return out;
+}
+function ser(doc){const s=new XMLSerializer().serializeToString(doc);return s.startsWith('<?xml')?s:XML_HEAD+s}
+/* jaList[i] goes into row i; missing rows keep Korean when keep=true */
+async function buildDocx(buf,jaList,opt){
+  const zip=await JSZip.loadAsync(buf);
+  const parts=await loadParts(zip,opt.extra);
+  const rows=collectRows(parts);
+  let done=0;
+  rows.forEach((r,i)=>{const ja=jaList[i];if(ja!=null&&ja.trim()){applySeg(r.seg,ja);done++}else if(!opt.keep)applySeg(r.seg,'')});
+  for(const p of parts){setJapanese(p.doc,opt.font);zip.file(p.path,ser(p.doc))}
+  const st=zip.file('word/styles.xml');
+  if(st){const d=new DOMParser().parseFromString(await st.async('string'),'application/xml');fixStyles(d,opt.font);zip.file('word/styles.xml',ser(d))}
+  const blob=await zip.generateAsync({type:opt.type||'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
+  return {blob,done,total:rows.length};
+}
+async function readRows(buf,extra){const zip=await JSZip.loadAsync(buf);return collectRows(await loadParts(zip,extra)).map(r=>({ko:r.ko,part:r.part}))}
+
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={buf:null,name:'',rows:[],ja:[],hist:[],dl:null,sample:true};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nums=s=>(s.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).match(/\d+/g)||[]).join(',');
+const flagOf=(ko,ja)=>ja==null||!ja.trim()?'miss':(nums(ko)&&nums(ko)!==nums(ja)?'warn':'');
+const say=(t,bad)=>{const m=$('msg');m.textContent=t;m.style.color=bad?'#ff9a85':''};
+
+function rowHtml(r,i){
+  const ja=S.ja[i]??'',f=flagOf(r.ko,ja);
+  const lines=Math.max(1,ja.split('\n').length,Math.ceil(ja.length/30));
+  return `<tr class="${f}" data-i="${i}"><td class="n">${i+1}</td><td class="ko">${r.part!=='본문'?`<i>${esc(r.part)}</i>`:''}${esc(r.ko)}${f==='warn'?'<span class="flag">숫자 다름</span>':''}</td>`+
+    `<td class="ja"><textarea rows="${lines}" data-i="${i}" aria-label="${i+1}번 일본어">${esc(ja)}</textarea></td>`+
+    `<td class="ops"><button type="button" data-op="ins" data-i="${i}" title="여기에 빈 칸을 넣고 아래로 밀기">빈칸</button><button type="button" data-op="del" data-i="${i}" title="이 일본어 줄을 지우고 위로 당기기">삭제</button><button type="button" data-op="join" data-i="${i}" title="다음 일본어 줄을 이 칸에 붙이기">합치기</button></td></tr>`;
+}
+function render(){
+  const tb=$('rows');
+  if(!S.rows.length){tb.innerHTML=`<tr><td colspan="4" class="empty">${S.buf?'이 Word 파일에서 바꿀 텍스트를 찾지 못했어요':'Word 파일을 올리면 여기에 한 줄씩 나와요'}</td></tr>`;status();return}
+  let h=S.rows.map(rowHtml).join('');
+  const extra=S.ja.slice(S.rows.length);
+  if(extra.length)h+=`<tr class="extra"><td class="n">+${extra.length}</td><td class="ko"><b>남는 일본어 줄</b><br><span class="tip">Word에 들어갈 칸이 없어요. 위에서 ‘합치기’나 ‘삭제’로 맞춰주세요.</span></td><td class="ja" colspan="2" style="white-space:pre-wrap;padding-top:11px">${esc(extra.join('\n'))}</td></tr>`;
+  tb.innerHTML=h;status();
+}
+function status(){
+  const k=S.rows.length,j=S.ja.length;
+  let miss=0,warn=0;S.rows.forEach((r,i)=>{const f=flagOf(r.ko,S.ja[i]);if(f==='miss')miss++;if(f==='warn')warn++});
+  let t;
+  if(!k)t='Word와 일본어를 올려주세요';
+  else if(!j)t=`<b>Word ${k}칸</b> · 일본어를 넣어주세요`;
+  else{
+    const d=j-k,cnt=d===0?'<span class="good">개수 일치</span>':`<span class="bad">일본어가 ${Math.abs(d)}줄 ${d>0?'남아요':'모자라요'}</span>`;
+    t=`<b>Word ${k}칸 · 일본어 ${j}줄</b> — ${cnt}`+(warn?` · <span class="bad">숫자 다른 줄 ${warn}</span>`:'')+(miss&&d>=0?` · 빈 칸 ${miss}`:'');
+  }
+  $('stat').innerHTML=t;
+  $('go').disabled=!(S.buf&&k&&j);
+  $('jump').hidden=!(warn||(miss&&j));
+  $('undo').disabled=!S.hist.length;
+}
+function snap(){S.hist.push(S.ja.slice());if(S.hist.length>100)S.hist.shift()}
+
+async function loadDoc(buf,name){
+  const b=new Uint8Array(buf);
+  if(b[0]!==0x50||b[1]!==0x4B){say('.docx 파일이 아니에요. 구버전 .doc라면 Word에서 “다른 이름으로 저장 → .docx”로 바꿔주세요.',true);return}
+  try{
+    const rows=await readRows(buf,$('extra').checked);
+    Object.assign(S,{buf,name,rows});
+    $('docName').textContent=name;$('docInfo').textContent=`바꿀 칸 ${rows.length}개를 찾았어요`;
+    say('');render();
+  }catch(e){say('Word 파일을 읽지 못했어요: '+e.message,true)}
+}
+function decode(buf){
+  const b=new Uint8Array(buf);
+  if(b[0]===0xFF&&b[1]===0xFE)return new TextDecoder('utf-16le').decode(b);
+  if(b[0]===0xFE&&b[1]===0xFF)return new TextDecoder('utf-16be').decode(b);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){return new TextDecoder('shift_jis').decode(b)}
+}
+function setJa(text,push){if(push)snap();S.ja=parseJa(text);render()}
+function leaveSample(){if(S.sample){S.sample=false;$('sampleNote').hidden=true}}
+
+function drop(zone,input,fn){
+  ['dragenter','dragover'].forEach(e=>zone.addEventListener(e,ev=>{ev.preventDefault();zone.classList.add('over')}));
+  ['dragleave','drop'].forEach(e=>zone.addEventListener(e,()=>zone.classList.remove('over')));
+  zone.addEventListener('drop',ev=>{ev.preventDefault();const f=ev.dataTransfer.files[0];if(f)fn(f)});
+  input.addEventListener('change',()=>{const f=input.files[0];if(f)fn(f);input.value=''});
+}
+drop($('dropDoc'),$('fDoc'),async f=>{if(S.sample){S.ja=[];$('paste').value=''}leaveSample();S.hist=[];await loadDoc(await f.arrayBuffer(),f.name)});
+drop($('dropTxt'),$('fTxt'),async f=>{if(S.sample){S.buf=null;S.rows=[];$('docName').textContent='Word 파일을 끌어다 놓거나 눌러서 선택';$('docInfo').textContent=''}leaveSample();const t=decode(await f.arrayBuffer());$('paste').value=t;$('txtName').textContent=f.name;setJa(t,true)});
+let deb;$('paste').addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(()=>setJa($('paste').value,true),300)});
+$('extra').addEventListener('change',()=>{if(S.buf)loadDoc(S.buf,S.name)});
+
+$('rows').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-op]');if(!b)return;
+  const i=+b.dataset.i,op=b.dataset.op;snap();
+  if(op==='ins')S.ja.splice(i,0,'');
+  else if(op==='del')S.ja.splice(i,1);
+  else if(op==='join'&&i+1<S.ja.length)S.ja.splice(i,2,(S.ja[i]??'')+(S.ja[i+1]??''));
+  else{S.hist.pop();return}
+  const y=b.getBoundingClientRect().top;render();
+  const nb=document.querySelector(`button[data-op="${op}"][data-i="${i}"]`);
+  if(nb){window.scrollBy(0,nb.getBoundingClientRect().top-y);nb.focus({preventScroll:true})}
+});
+$('rows').addEventListener('focusin',e=>{if(e.target.tagName==='TEXTAREA')e.target.dataset.before=e.target.value});
+$('rows').addEventListener('input',e=>{
+  const ta=e.target;if(ta.tagName!=='TEXTAREA')return;
+  const i=+ta.dataset.i;if(ta.dataset.before!=null){snap();S.hist[S.hist.length-1][i]=ta.dataset.before;delete ta.dataset.before}
+  while(S.ja.length<i)S.ja.push('');S.ja[i]=ta.value;
+  const tr=ta.closest('tr'),f=flagOf(S.rows[i].ko,ta.value);tr.className=f;
+  const fl=tr.querySelector('.flag');if(f==='warn'&&!fl)tr.querySelector('.ko').insertAdjacentHTML('beforeend','<span class="flag">숫자 다름</span>');if(f!=='warn'&&fl)fl.remove();
+  status();
+});
+$('undo').addEventListener('click',()=>{if(S.hist.length){S.ja=S.hist.pop();render()}});
+$('jump').addEventListener('click',()=>{
+  const all=[...document.querySelectorAll('#rows tr.warn,#rows tr.miss')];if(!all.length)return;
+  const bar=document.querySelector('.bar').offsetHeight;
+  const next=all.find(tr=>tr.getBoundingClientRect().top>bar+8)||all[0];
+  window.scrollTo({top:window.scrollY+next.getBoundingClientRect().top-bar-12,behavior:'smooth'});
+  next.querySelector('textarea')?.focus({preventScroll:true});
+});
+$('go').addEventListener('click',async()=>{
+  const go=$('go');go.disabled=true;say('만드는 중…');
+  try{
+    const {blob,done,total}=await buildDocx(S.buf,S.ja,{extra:$('extra').checked,keep:$('keep').checked,font:$('font').value});
+    const fname=(S.name.replace(/\.docx$/i,'')||'document')+'_JA.docx';
+    if(!window.claude){ /* plain web page (e.g. GitHub Pages): normal browser download */
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();
+      setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+    }else{
+      const dl=S.dl||await Promise.race([window.claude.use('downloads'),new Promise(r=>setTimeout(()=>r(null),4000))]).catch(()=>null);
+      if(!dl){say('이 화면에서는 파일 저장이 막혀 있어요. 이 페이지를 claude.ai에서 직접 열어 다시 눌러주세요.',true);return}
+      S.dl=dl;
+      await dl.save({filename:fname,data:blob});
+    }
+    say(`${fname} 저장 완료 — ${total}칸 중 ${done}칸을 일본어로 바꿨어요.`);
+  }catch(e){
+    const c=e&&e.code;
+    say(c==='declined'?'저장을 취소했어요.':c==='rate_limited'?'잠시 후 다시 눌러주세요.':c==='host_unavailable'?'이 앱에서는 저장이 안 돼요. 컴퓨터 브라우저에서 열어주세요.':'만들지 못했어요: '+(e&&e.message||e),c!=='declined');
+  }finally{status()}
+});
+
+/* sample document so the sheet opens mid-use */
+const SAMPLE_JA=`12月10日 定期メンテナンスのお知らせ
+【メンテナンス時間】 午前7時～11時
+新規地域「雪原」追加
+メンテナンス後にログインすると報酬が支給されます。
+報酬はメールボックスでお受け取りください。
+区分	報酬
+出席	シルバー100万
+連続出席（7日）	黒い気運の結晶 x3`;
+async function sampleDoc(){
+  const r=(t,rp='')=>`<w:r>${rp?`<w:rPr>${rp}</w:rPr>`:''}<w:t xml:space="preserve">${t}</w:t></w:r>`;
+  const p=(...x)=>`<w:p>${x.join('')}</w:p>`;
+  const c=t=>`<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>${p(r(t))}</w:tc>`;
+  const bd='<w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`).join('')+'</w:tblBorders>';
+  const body=p(r('12월 10일 정기 점검 안내','<w:b/><w:sz w:val="32"/>'))+p(r('[점검 시간]','<w:b/>'),r(' 오전 7시 ~ 11시','<w:color w:val="C8371E"/>'))+p(r("신규 지역 '설원' 추가"))+
+    p(r('점검 후 접속 시 보상이 지급됩니다.'),'<w:r><w:br/></w:r>',r('보상은 우편함에서 받으세요.'))+p('')+
+    `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/>${bd}</w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>`+
+    [['구분','보상'],['출석','은화 100만'],['연속 출석 (7일)','검은 기운의 결정 x3']].map(([a,b])=>`<w:tr>${c(a)}${c(b)}</w:tr>`).join('')+`</w:tbl>`+p('');
+  const z=new JSZip();
+  z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file('word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  return z.generateAsync({type:'arraybuffer'});
+}
+(async()=>{
+  if(typeof JSZip==='undefined'){$('rows').innerHTML='<tr><td colspan="4" class="empty">필요한 라이브러리를 불러오지 못했어요. 새로고침해 주세요.</td></tr>';return}
+  await loadDoc(await sampleDoc(),'예시_패치노트.docx');
+  $('docName').textContent='예시_패치노트.docx (예시)';
+  $('paste').value=SAMPLE_JA;setJa(SAMPLE_JA,false);
+  window.claude?.use?.('downloads').then(d=>{S.dl=d}).catch(()=>{});
+})();
+}
+</script>
+</body>
+</html>
